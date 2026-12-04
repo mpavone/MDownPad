@@ -6,9 +6,14 @@ namespace MDpad.App.Tests.Services;
 
 public class PlatformLauncherTests
 {
-    private readonly List<ProcessStartInfo> _started = [];
+    private static readonly string FakeWindowsDir = Path.Combine(Path.GetTempPath(), "FakeWindows");
 
-    private PlatformLauncher Launcher(HostOs os) => new(_started.Add, os);
+    private readonly List<ProcessStartInfo> _started = [];
+    private readonly HashSet<string> _existingFiles = ["/opt/tools/xdg-open", PlatformLauncher.FallbackXdgOpen];
+    private string? _searchPath = "/opt/tools:/usr/bin";
+
+    private PlatformLauncher Launcher(HostOs os) =>
+        new(_started.Add, os, FakeWindowsDir, () => _searchPath, _existingFiles.Contains);
 
     [Theory]
     [InlineData("https://example.com/a?b=c")]
@@ -52,7 +57,7 @@ public class PlatformLauncherTests
 
         var info = Assert.Single(_started);
         Assert.False(info.UseShellExecute);
-        Assert.Equal("xdg-open", info.FileName);
+        Assert.Equal("/opt/tools/xdg-open", info.FileName);
         Assert.Empty(info.Arguments);
         Assert.Equal([Path.GetDirectoryName(Path.GetFullPath(path))!], info.ArgumentList);
     }
@@ -66,8 +71,70 @@ public class PlatformLauncherTests
 
         var info = Assert.Single(_started);
         Assert.False(info.UseShellExecute);
-        Assert.Equal("explorer.exe", info.FileName);
+        Assert.Equal(Path.Combine(FakeWindowsDir, "explorer.exe"), info.FileName);
+        Assert.True(Path.IsPathRooted(info.FileName));
         Assert.Equal(["/select," + Path.GetFullPath(path)], info.ArgumentList);
+    }
+
+    [Fact]
+    public void RevealInFileManager_Windows_NoWindowsDirectory_Ignored()
+    {
+        var launcher = new PlatformLauncher(_started.Add, HostOs.Windows, string.Empty, () => null, _ => true);
+
+        launcher.RevealInFileManager(Path.Combine(Path.GetTempPath(), "x.txt"));
+
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public void RevealInFileManager_MacOS_UsesAbsoluteOpenWithRevealFlag()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "x y.txt");
+
+        Launcher(HostOs.MacOS).RevealInFileManager(path);
+
+        var info = Assert.Single(_started);
+        Assert.False(info.UseShellExecute);
+        Assert.Equal("/usr/bin/open", info.FileName);
+        Assert.Equal(["-R", Path.GetFullPath(path)], info.ArgumentList);
+    }
+
+    [Fact]
+    public void RevealInFileManager_Linux_SkipsEmptyAndRelativePathEntries()
+    {
+        _existingFiles.Add("bin/xdg-open");
+        _existingFiles.Add("xdg-open");
+        _searchPath = ":bin:.:./tools:/opt/tools";
+
+        Launcher(HostOs.Linux).RevealInFileManager(Path.Combine(Path.GetTempPath(), "x.txt"));
+
+        Assert.Equal("/opt/tools/xdg-open", Assert.Single(_started).FileName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("bin:.")]
+    public void RevealInFileManager_Linux_NotOnAbsolutePath_FallsBackToUsrBin(string? searchPath)
+    {
+        _existingFiles.Add("bin/xdg-open");
+        _searchPath = searchPath;
+
+        Launcher(HostOs.Linux).RevealInFileManager(Path.Combine(Path.GetTempPath(), "x.txt"));
+
+        Assert.Equal(PlatformLauncher.FallbackXdgOpen, Assert.Single(_started).FileName);
+    }
+
+    [Fact]
+    public void RevealInFileManager_Linux_XdgOpenMissing_DoesNothing()
+    {
+        _existingFiles.Clear();
+        _existingFiles.Add("bin/xdg-open");
+        _searchPath = "bin:/opt/tools";
+
+        Launcher(HostOs.Linux).RevealInFileManager(Path.Combine(Path.GetTempPath(), "x.txt"));
+
+        Assert.Empty(_started);
     }
 
     [Theory]
@@ -85,7 +152,8 @@ public class PlatformLauncherTests
     [Fact]
     public void Start_Failure_IsSwallowed()
     {
-        var launcher = new PlatformLauncher(_ => throw new System.ComponentModel.Win32Exception(), HostOs.Linux);
+        var launcher = new PlatformLauncher(
+            _ => throw new System.ComponentModel.Win32Exception(), HostOs.Linux, FakeWindowsDir, () => "/usr/bin", _ => true);
 
         launcher.OpenUri(new Uri("https://example.com"));
         launcher.RevealInFileManager(Path.Combine(Path.GetTempPath(), "x.txt"));

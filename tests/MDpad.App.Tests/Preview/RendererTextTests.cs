@@ -55,6 +55,34 @@ public class RendererTextTests
     }
 
     [AvaloniaFact]
+    public void Heading1_IsBoldAndLargerThanParagraph()
+    {
+        var heading = Render("# Big");
+        var paragraph = Assert.IsType<MarkdownTextBlock>(Render("small"));
+        var window = new Window { Content = new StackPanel { Children = { heading, paragraph } } };
+        try
+        {
+            window.Show();
+
+            var headingText = Assert.Single(Descendants<MarkdownTextBlock>(heading));
+            Assert.Equal(FontWeight.Bold, headingText.FontWeight);
+            Assert.True(headingText.FontSize > paragraph.FontSize, $"{headingText.FontSize} <= {paragraph.FontSize}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void UnknownInline_EmitsItsSourceText()
+    {
+        var text = Assert.IsType<MarkdownTextBlock>(Render("Claim[^1] here.\n\n[^1]: The note."));
+
+        Assert.Equal("Claim[^1] here.", TextOf(text));
+    }
+
+    [AvaloniaFact]
     public void Heading_HasAnchorId()
     {
         var control = Render("## My Heading");
@@ -181,7 +209,8 @@ public class RendererTextTests
             window.MouseUp(inLink, MouseButton.Left);
             Assert.Equal([new LinkTarget.Anchor("target")], _activated);
 
-            window.MouseDown(text.TranslatePoint(new Point(text.Padding.Left + 1, rect.Center.Y), window)!.Value, MouseButton.Left);
+            var lineStart = new Point(text.Padding.Left + 1, rect.Center.Y + text.Padding.Top);
+            window.MouseDown(text.TranslatePoint(lineStart, window)!.Value, MouseButton.Left);
             window.MouseMove(inLink, RawInputModifiers.LeftMouseButton);
             window.MouseUp(inLink, MouseButton.Left);
             Assert.NotEqual(text.SelectionStart, text.SelectionEnd);

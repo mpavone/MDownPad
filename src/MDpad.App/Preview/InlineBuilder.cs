@@ -87,8 +87,18 @@ public static class InlineBuilder
                 case ContainerInline container:
                     AddChildren(container, style);
                     break;
+                default:
+                    // An inline type without dedicated rendering keeps its literal source so no text disappears.
+                    Emit(SourceOf(inline), style);
+                    break;
             }
         }
+
+        private string SourceOf(MarkdigInline inline) =>
+            ctx.Source is { } source && inline.Span.Start >= 0 && inline.Span.End >= inline.Span.Start
+            && inline.Span.End < source.Length
+                ? source.Substring(inline.Span.Start, inline.Span.Length)
+                : string.Empty;
 
         private static RunStyle Apply(EmphasisInline emphasis, RunStyle style) =>
             (emphasis.DelimiterChar, emphasis.DelimiterCount) switch

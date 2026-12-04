@@ -11,20 +11,38 @@ namespace MDpad.App.Services;
 /// </summary>
 public sealed class PlatformLauncher
 {
+    internal const string FallbackXdgOpen = "/usr/bin/xdg-open";
+    internal const string MacOpen = "/usr/bin/open";
+
     private readonly Action<ProcessStartInfo> _start;
     private readonly HostOs _os;
+    private readonly string _windowsDirectory;
+    private readonly Func<string?> _getSearchPath;
+    private readonly Func<string, bool> _fileExists;
 
     public PlatformLauncher()
         : this(
             info => Process.Start(info)?.Dispose(),
-            OperatingSystem.IsWindows() ? HostOs.Windows : OperatingSystem.IsMacOS() ? HostOs.MacOS : HostOs.Linux)
+            OperatingSystem.IsWindows() ? HostOs.Windows : OperatingSystem.IsMacOS() ? HostOs.MacOS : HostOs.Linux,
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            () => Environment.GetEnvironmentVariable("PATH"),
+            File.Exists)
     {
     }
 
-    internal PlatformLauncher(Action<ProcessStartInfo> start, HostOs os)
+    /// <summary>Test seam: process starter, host OS, Windows directory, PATH value and file-existence check.</summary>
+    internal PlatformLauncher(
+        Action<ProcessStartInfo> start,
+        HostOs os,
+        string windowsDirectory,
+        Func<string?> getSearchPath,
+        Func<string, bool> fileExists)
     {
         _start = start;
         _os = os;
+        _windowsDirectory = windowsDirectory;
+        _getSearchPath = getSearchPath;
+        _fileExists = fileExists;
     }
 
     /// <summary>Opens an http, https or mailto URI with the system handler; any other URI is ignored.</summary>
@@ -58,31 +76,61 @@ public sealed class PlatformLauncher
             return;
         }
 
+        // Helpers are always started by absolute path: a bare name could resolve to an executable planted in the
+        // application or current directory (e.g. when MDpad is started inside an untrusted repository).
         var info = new ProcessStartInfo { UseShellExecute = false };
         switch (_os)
         {
             case HostOs.Windows:
-                info.FileName = "explorer.exe";
+                if (!Path.IsPathFullyQualified(_windowsDirectory))
+                {
+                    return;
+                }
+
+                info.FileName = Path.Combine(_windowsDirectory, "explorer.exe");
                 info.ArgumentList.Add("/select," + fullPath);
                 break;
             case HostOs.MacOS:
-                info.FileName = "open";
+                info.FileName = MacOpen;
                 info.ArgumentList.Add("-R");
                 info.ArgumentList.Add(fullPath);
                 break;
             default:
                 var directory = Directory.Exists(fullPath) ? fullPath : Path.GetDirectoryName(fullPath);
-                if (string.IsNullOrEmpty(directory))
+                var xdgOpen = FindXdgOpen();
+                if (string.IsNullOrEmpty(directory) || xdgOpen is null)
                 {
                     return;
                 }
 
-                info.FileName = "xdg-open";
+                info.FileName = xdgOpen;
                 info.ArgumentList.Add(directory);
                 break;
         }
 
         TryStart(info);
+    }
+
+    /// <summary>xdg-open from the absolute PATH entries only (empty and relative ones are skipped), else /usr/bin.</summary>
+    private string? FindXdgOpen()
+    {
+        var searchPath = _getSearchPath() ?? string.Empty;
+        // A Unix PATH: ':'-separated, and only entries starting with '/' are absolute.
+        foreach (var entry in searchPath.Split(':'))
+        {
+            if (!entry.StartsWith('/'))
+            {
+                continue;
+            }
+
+            var candidate = entry.TrimEnd('/') + "/xdg-open";
+            if (_fileExists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return _fileExists(FallbackXdgOpen) ? FallbackXdgOpen : null;
     }
 
     private void TryStart(ProcessStartInfo info)
