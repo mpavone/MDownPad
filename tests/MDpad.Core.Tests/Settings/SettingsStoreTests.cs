@@ -68,6 +68,38 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_RecentFilesWithNullAndEmpty_AreDropped()
+    {
+        var path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "RecentFiles": [null, "", "  ", "/a.md"] }""");
+
+        var s = new SettingsStore(path).Load();
+
+        Assert.Equal(["/a.md"], s.RecentFiles);
+    }
+
+    [Fact]
+    public void Load_UndefinedEnumValue_UsesDefault()
+    {
+        var path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "Theme": 99, "ScrollSync": 42 }""");
+
+        var s = new SettingsStore(path).Load();
+
+        Assert.Equal(ThemePreference.System, s.Theme);
+        Assert.Equal(ScrollSyncMode.EditorToPreview, s.ScrollSync);
+    }
+
+    [Fact]
+    public void Load_WindowWithNonPositiveSize_IsDropped()
+    {
+        var path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "Window": { "X": 1, "Y": 2, "Width": 0, "Height": 600, "Maximized": false } }""");
+
+        Assert.Null(new SettingsStore(path).Load().Window);
+    }
+
+    [Fact]
     public void SaveThenLoad_RoundTrips()
     {
         var path = Path.Combine(_dir, "sub", "s.json");

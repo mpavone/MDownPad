@@ -64,7 +64,28 @@ public sealed class SettingsStore(string path)
     {
         s.Zoom = double.IsFinite(s.Zoom) ? Math.Clamp(s.Zoom, AppSettings.MinZoom, AppSettings.MaxZoom) : 1.0;
         s.SplitterRatio = double.IsFinite(s.SplitterRatio) ? Math.Clamp(s.SplitterRatio, MinSplitter, MaxSplitter) : 0.5;
+        if (!Enum.IsDefined(s.Theme))
+        {
+            s.Theme = ThemePreference.System;
+        }
+
+        if (!Enum.IsDefined(s.ScrollSync))
+        {
+            s.ScrollSync = ScrollSyncMode.EditorToPreview;
+        }
+
+        if (s.Window is { Width: <= 0 } or { Height: <= 0 })
+        {
+            s.Window = null;
+        }
+
         s.RecentFiles ??= [];
+        s.RecentFiles.RemoveAll(string.IsNullOrWhiteSpace);
+        if (s.RecentFiles.Count > RecentFiles.Max)
+        {
+            s.RecentFiles.RemoveRange(RecentFiles.Max, s.RecentFiles.Count - RecentFiles.Max);
+        }
+
         return s;
     }
 }

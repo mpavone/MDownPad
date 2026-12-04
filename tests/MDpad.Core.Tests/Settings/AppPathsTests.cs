@@ -48,6 +48,17 @@ public sealed class AppPathsTests : IDisposable
     }
 
     [Fact]
+    public void AppPaths_Linux_IgnoresRelativeXdgValues()
+    {
+        var home = Path.Combine(_dir, "home");
+        var paths = new AppPaths(_dir, HostOs.Linux,
+            Env(new() { ["XDG_CONFIG_HOME"] = "rel/cfg", ["XDG_CACHE_HOME"] = "rel/cache" }), home);
+
+        Assert.Equal(Path.Combine(home, ".config", "mdpad", "settings.json"), paths.SettingsFile);
+        Assert.Equal(Path.Combine(home, ".cache", "mdpad"), paths.CacheDir);
+    }
+
+    [Fact]
     public void AppPaths_Windows_UsesAppData()
     {
         var appData = Path.Combine(_dir, "Roaming");

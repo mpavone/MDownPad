@@ -30,8 +30,8 @@ public sealed class AppPaths
                 CacheDir = Path.Combine(homeDir, "Library", "Caches", "MDpad");
                 break;
             default:
-                config = Path.Combine(NonEmpty(getEnv("XDG_CONFIG_HOME")) ?? Path.Combine(homeDir, ".config"), "mdpad");
-                CacheDir = Path.Combine(NonEmpty(getEnv("XDG_CACHE_HOME")) ?? Path.Combine(homeDir, ".cache"), "mdpad");
+                config = Path.Combine(Absolute(getEnv("XDG_CONFIG_HOME")) ?? Path.Combine(homeDir, ".config"), "mdpad");
+                CacheDir = Path.Combine(Absolute(getEnv("XDG_CACHE_HOME")) ??Path.Combine(homeDir, ".cache"), "mdpad");
                 break;
         }
 
@@ -50,11 +50,14 @@ public sealed class AppPaths
             : OperatingSystem.IsMacOS() ? HostOs.MacOS
             : HostOs.Linux;
         return new AppPaths(
-            AppContext.BaseDirectory,
+            Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory,
             os,
             Environment.GetEnvironmentVariable,
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     }
+
+    // The XDG spec says relative values must be ignored.
+    private static string? Absolute(string? value) => !string.IsNullOrEmpty(value) && Path.IsPathRooted(value) ? value : null;
 
     private static string? NonEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 }
