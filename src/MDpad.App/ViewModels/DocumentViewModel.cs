@@ -1,8 +1,11 @@
 using System.ComponentModel;
+using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MDpad.App.Services;
 using MDpad.Core.Files;
+using MDpad.Core.Markdown;
+using MDpad.Core.Scheduling;
 using MDpad.Core.Settings;
 using MDpad.Core.Text;
 
@@ -14,10 +17,14 @@ namespace MDpad.App.ViewModels;
 /// </summary>
 public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 {
+    /// <summary>Spec §5.6: the preview re-renders about 200 ms after the last change.</summary>
+    private static readonly TimeSpan ParseDebounce = TimeSpan.FromMilliseconds(200);
+
     private static int s_untitledCounter;
 
     private readonly DocumentServices _services;
     private readonly string? _untitledName;
+    private readonly LatestOnlyScheduler<string, ParsedDocument> _parser;
     private FileChangeMonitor? _monitor;
 
     // The encoding the user chose via Reopen with Encoding; reloads keep honouring it.
@@ -37,6 +44,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         ViewMode = viewMode;
         Encoding = TextEncodingInfo.Utf8NoBom;
         LineEnding = OperatingSystem.IsWindows() ? LineEndingStyle.CrLf : LineEndingStyle.Lf;
+        _parser = new LatestOnlyScheduler<string, ParsedDocument>(
+            (text, _) => ParsedDocument.Parse(text),
+            parsed => Parsed = parsed,
+            ParseDebounce,
+            TimeProvider.System,
+            action => Dispatcher.UIThread.Post(action));
         Document = new TextDocument();
         Document.UndoStack.PropertyChanged += OnUndoStackChanged;
         Document.TextChanged += OnTextChanged;
@@ -74,6 +87,19 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool HasExternalChangePending { get; private set; }
+
+    /// <summary>
+    /// The parsed current text, for the preview. Updated off the UI thread whatever the view mode: 200 ms after the
+    /// last edit (typing, paste, undo/redo, replace) and immediately after a load, reload or reopen. Null until the
+    /// first parse has finished.
+    /// </summary>
+    [ObservableProperty]
+    public partial ParsedDocument? Parsed { get; private set; }
+
+    /// <summary>A heading anchor the preview should scroll to once it shows this document (set when a link in
+    /// another document points here); the view clears it after scrolling.</summary>
+    [ObservableProperty]
+    public partial string? PendingAnchor { get; set; }
 
     /// <summary>1-based caret line, kept up to date by the view.</summary>
     [ObservableProperty]
@@ -168,6 +194,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         _disposed = true;
         Document.UndoStack.PropertyChanged -= OnUndoStackChanged;
         Document.TextChanged -= OnTextChanged;
+        _parser.Dispose();
         _monitor?.Dispose();
         _monitor = null;
     }
@@ -280,6 +307,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         CaretLine = Math.Clamp(line, 1, Document.LineCount);
         CaretColumn = Math.Clamp(column, 1, Document.GetLineByNumber(CaretLine).Length + 1);
         MarkSaved(loaded.Text);
+        _parser.SubmitNow(loaded.Text);
         ContentReplaced?.Invoke(this, EventArgs.Empty);
     }
 
@@ -355,7 +383,11 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
     private void OnUndoStackChanged(object? sender, PropertyChangedEventArgs e) => UpdateDirty();
 
-    private void OnTextChanged(object? sender, EventArgs e) => UpdateDirty();
+    private void OnTextChanged(object? sender, EventArgs e)
+    {
+        UpdateDirty();
+        _parser.Submit(Document.Text);
+    }
 
     private void MarkSaved(string text)
     {

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Markdown source highlighting for the editor. Colours are mid-tones readable on light and dark backgrounds. -->
+<SyntaxDefinition name="Markdown" extensions=".md;.markdown;.mdown"
+                  xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Heading" foreground="#3A7BD5" fontWeight="bold" />
+  <Color name="Emphasis" fontStyle="italic" />
+  <Color name="StrongEmphasis" fontWeight="bold" />
+  <Color name="Code" foreground="#B4568C" />
+  <Color name="Link" foreground="#2B9AA8" />
+  <Color name="ListMarker" foreground="#D08A1E" fontWeight="bold" />
+  <Color name="Quote" foreground="#6E9A3A" />
+
+  <RuleSet>
+    <!-- Fenced code blocks (``` or ~~~, up to three spaces of indentation). -->
+    <Span color="Code" multiline="true">
+      <Begin>^[ ]{0,3}```</Begin>
+      <End>^[ ]{0,3}```</End>
+    </Span>
+    <Span color="Code" multiline="true">
+      <Begin>^[ ]{0,3}~~~</Begin>
+      <End>^[ ]{0,3}~~~</End>
+    </Span>
+
+    <!-- ATX headings: 1-6 '#' followed by a space or the end of the line. -->
+    <Rule color="Heading">^[ ]{0,3}\#{1,6}(?:[ \t].*)?$</Rule>
+
+    <!-- Block quotes: the whole line. -->
+    <Rule color="Quote">^[ ]{0,3}&gt;.*$</Rule>
+
+    <!-- List markers: '-', '*', '+' or a number with '.' or ')' followed by whitespace. -->
+    <Rule color="ListMarker">^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t])</Rule>
+
+    <!-- Inline code. -->
+    <Rule color="Code">`+[^`]+`+</Rule>
+
+    <!-- Links and images: [text](target), and autolinks <scheme:...>. -->
+    <Rule color="Link">!?\[[^\]]*\]\([^)]*\)</Rule>
+    <Rule color="Link">&lt;(?:https?|mailto):[^&gt;\s]+&gt;</Rule>
+
+    <!-- Strong before emphasis, so '**x**' is not read as two emphasis markers. -->
+    <Rule color="StrongEmphasis">\*\*[^*\s](?:[^*]*[^*\s])?\*\*|__[^_\s](?:[^_]*[^_\s])?__</Rule>
+    <Rule color="Emphasis">\*[^*\s](?:[^*]*[^*\s])?\*|\b_[^_\s](?:[^_]*[^_\s])?_\b</Rule>
+  </RuleSet>
+</SyntaxDefinition>

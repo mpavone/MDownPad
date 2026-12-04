@@ -16,6 +16,9 @@
     <PackageReference Include="SkiaSharp" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets\Markdown.xshd" LogicalName="MDpad.App.Assets.Markdown.xshd" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="MDpad.App.Tests" />
   </ItemGroup>
   <ItemGroup>

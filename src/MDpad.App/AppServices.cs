@@ -1,3 +1,4 @@
+using MDpad.App.Services;
 using MDpad.Core.Files;
 using MDpad.Core.Settings;
 
@@ -21,4 +22,7 @@ public sealed class AppServices
     public AppSettings Settings { get; }
 
     public DocumentFileService Files { get; }
+
+    /// <summary>Opens web links and reveals local files (never opens them).</summary>
+    public PlatformLauncher Launcher { get; } = new();
 }
