@@ -839,10 +839,54 @@ public sealed class PreviewPanelTests : IDisposable
             Assert.False(panel.IsRenderComplete);
 
             panel.ReleaseAll();
+            Assert.True(panel.IsRenderComplete);
+            Assert.Empty(Children(panel));
+
+            // The old document's queued chunks must not touch the next one.
+            panel.Update(ParsedDocument.Parse("Small one: a.\n\nSmall two: b."), Context());
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
             Dispatcher.UIThread.RunJobs();
 
             Assert.True(panel.IsRenderComplete);
-            Assert.Empty(Children(panel));
+            Assert.Equal(["Small one", "Small two"], BlockPrefixes(panel));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_DuringProgressiveRender_ReusedPlaceholdersRenderFromTheLatestDocument()
+    {
+        // Every fenced block fails to render, so its error box shows its source, cut from the document by the
+        // block's span: a placeholder kept from the previous document must render with the latest AST's spans.
+        var panel = new PreviewPanel
+        {
+            Renderer = new MarkdownRenderer
+            {
+                BlockRendererOverride = (block, _) => block is FencedCodeBlock ? throw new InvalidOperationException("boom") : null,
+            },
+        };
+        var window = Show(panel);
+        try
+        {
+            var sections = Enumerable.Range(0, 400)
+                .Select(i => $"Paragraph {i}: text.\n\n```\ncode {i}\n```")
+                .ToList();
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", sections)), Context());
+            Assert.False(panel.IsRenderComplete);
+            Assert.Null(((Decorator)Children(panel)[701]).Child);
+
+            panel.Update(ParsedDocument.Parse("# Inserted at the top\n\n" + string.Join("\n\n", sections)), Context());
+            CompleteRender(panel);
+
+            for (var i = 0; i < 400; i++)
+            {
+                var box = Block(panel, 2 + 2 * i);
+                Assert.Contains("md-error", box.Classes);
+                Assert.Equal($"```\ncode {i}\n```", box.GetLogicalDescendants().OfType<SelectableTextBlock>().Last().Text);
+            }
         }
         finally
         {
