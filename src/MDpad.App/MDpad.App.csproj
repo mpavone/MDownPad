@@ -15,6 +15,9 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MDpad.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MDpad.Core\MDpad.Core.csproj" />
   </ItemGroup>
 </Project>

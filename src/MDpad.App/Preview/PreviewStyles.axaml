@@ -1,0 +1,133 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="MdMutedBackgroundBrush" Color="#F3F4F6" />
+          <SolidColorBrush x:Key="MdMutedForegroundBrush" Color="#59636E" />
+          <SolidColorBrush x:Key="MdRuleBrush" Color="#D1D9E0" />
+          <SolidColorBrush x:Key="MdQuoteBarBrush" Color="#C8D1DA" />
+          <SolidColorBrush x:Key="MdLinkBrush" Color="#0969DA" />
+          <SolidColorBrush x:Key="MdMarkBrush" Color="#FFF3B0" />
+          <SolidColorBrush x:Key="MdErrorBackgroundBrush" Color="#FFEBE9" />
+          <SolidColorBrush x:Key="MdErrorBorderBrush" Color="#CF222E" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="MdMutedBackgroundBrush" Color="#262B33" />
+          <SolidColorBrush x:Key="MdMutedForegroundBrush" Color="#9198A1" />
+          <SolidColorBrush x:Key="MdRuleBrush" Color="#3D444D" />
+          <SolidColorBrush x:Key="MdQuoteBarBrush" Color="#4A525C" />
+          <SolidColorBrush x:Key="MdLinkBrush" Color="#4493F8" />
+          <SolidColorBrush x:Key="MdMarkBrush" Color="#5C4B12" />
+          <SolidColorBrush x:Key="MdErrorBackgroundBrush" Color="#3D1F22" />
+          <SolidColorBrush x:Key="MdErrorBorderBrush" Color="#F85149" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <!-- Spacing between top-level and nested blocks. -->
+  <Style Selector=":is(Control).md-block">
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+
+  <!-- Inline runs. -->
+  <Style Selector="Run.md-code-inline">
+    <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
+  </Style>
+  <Style Selector="Run.md-link">
+    <Setter Property="Foreground" Value="{DynamicResource MdLinkBrush}" />
+  </Style>
+  <Style Selector="Run.md-mark">
+    <Setter Property="Background" Value="{DynamicResource MdMarkBrush}" />
+  </Style>
+
+  <!-- Headings: scaled bold text; h1/h2 get a bottom rule. -->
+  <Style Selector="Border.md-h1 > SelectableTextBlock">
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Border.md-h2 > SelectableTextBlock">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Border.md-h3 > SelectableTextBlock">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Border.md-h4 > SelectableTextBlock">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Border.md-h5 > SelectableTextBlock">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Border.md-h6 > SelectableTextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{DynamicResource MdMutedForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.md-h1, Border.md-h2">
+    <Setter Property="BorderBrush" Value="{DynamicResource MdRuleBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="0,0,0,6" />
+  </Style>
+
+  <!-- Code blocks. -->
+  <Style Selector="Border.md-code">
+    <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="TextBlock.md-code-lang, TextBlock.md-mermaid-caption">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource MdMutedForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.md-code-lang">
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+  <Style Selector="TextBlock.md-mermaid-caption">
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Margin" Value="0,6,0,0" />
+  </Style>
+
+  <!-- Block quotes: left bar + muted background. -->
+  <Style Selector="Border.md-quote">
+    <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MdQuoteBarBrush}" />
+    <Setter Property="BorderThickness" Value="4,0,0,0" />
+    <Setter Property="Padding" Value="12,8,12,0" />
+  </Style>
+
+  <!-- Thematic break. -->
+  <Style Selector="Border.md-hr">
+    <Setter Property="Height" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource MdRuleBrush}" />
+  </Style>
+
+  <!-- Literal HTML blocks. -->
+  <Style Selector="Border.md-html">
+    <Setter Property="BorderBrush" Value="{DynamicResource MdRuleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="Border.md-html > SelectableTextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource MdMutedForegroundBrush}" />
+  </Style>
+
+  <!-- Blocks that failed to render. -->
+  <Style Selector="Border.md-error">
+    <Setter Property="Background" Value="{DynamicResource MdErrorBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="TextBlock.md-error-message">
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+</Styles>
