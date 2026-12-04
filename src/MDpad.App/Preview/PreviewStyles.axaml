@@ -27,6 +27,11 @@
     </ResourceDictionary>
   </Styles.Resources>
 
+  <!-- The preview page (PreviewPanel's block stack). -->
+  <Style Selector="StackPanel.md-preview-blocks">
+    <Setter Property="Margin" Value="24,16" />
+  </Style>
+
   <!-- Spacing between top-level and nested blocks. -->
   <Style Selector=":is(Control).md-block">
     <Setter Property="Margin" Value="0,0,0,12" />

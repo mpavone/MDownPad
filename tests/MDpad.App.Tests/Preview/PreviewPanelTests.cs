@@ -1,0 +1,454 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Markdig.Syntax;
+using MDpad.App.Preview;
+using MDpad.App.Tests.Fakes;
+using MDpad.Core.Markdown;
+
+namespace MDpad.App.Tests.Preview;
+
+public sealed class PreviewPanelTests : IDisposable
+{
+    private readonly string _docDir = Directory.CreateTempSubdirectory("mdpad-preview-panel-").FullName;
+
+    private string DocPath => Path.Combine(_docDir, "doc.md");
+
+    public void Dispose() => Directory.Delete(_docDir, recursive: true);
+
+    private RenderContext Context(string? path = null) => new(path ?? DocPath, _ => { });
+
+    /// <summary>Paragraphs long enough to wrap over several lines in the test window.</summary>
+    private static string Paragraphs(int count, int wordsEach = 40) =>
+        string.Join("\n\n", Enumerable.Range(0, count).Select(i => Paragraph(i, wordsEach)));
+
+    private static string Paragraph(int index, int words = 40) =>
+        $"Paragraph {index}: " + string.Join(' ', Enumerable.Repeat("lorem", words));
+
+    private static Window Show(PreviewPanel panel, double height = 400)
+    {
+        var window = new Window { Width = 600, Height = height, Content = panel };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    private static Controls Children(PreviewPanel panel) =>
+        panel.GetVisualDescendants().OfType<StackPanel>().First(p => p.Classes.Contains("md-preview-blocks")).Children;
+
+    /// <summary>The rendered control of top-level block <paramref name="index"/> (each sits in a slot of the stack).</summary>
+    private static Control Block(PreviewPanel panel, int index) => ((Decorator)Children(panel)[index]).Child!;
+
+    private static ScrollViewer Scroller(PreviewPanel panel) => panel.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+    /// <summary>The y of <paramref name="control"/>'s top edge in the scroll viewer's viewport.</summary>
+    private static double ViewportY(Control control, PreviewPanel panel) =>
+        control.TranslatePoint(default, Scroller(panel))!.Value.Y;
+
+    [AvaloniaFact]
+    public void Update_ChangeOneParagraph_OnlyThatControlReplaced()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var paragraphs = Enumerable.Range(0, 5).Select(i => Paragraph(i, 3)).ToArray();
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", paragraphs)), Context());
+            var before = Children(panel).ToList();
+
+            paragraphs[2] = "Changed paragraph.";
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", paragraphs)), Context());
+            var after = Children(panel).ToList();
+
+            Assert.Equal(5, after.Count);
+            foreach (var i in new[] { 0, 1, 3, 4 })
+            {
+                Assert.Same(before[i], after[i]);
+            }
+
+            Assert.NotSame(before[2], after[2]);
+            Assert.DoesNotContain(after[2], before);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_LargeDocument_OnlyChangedBlockRebuilt()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            // 3,000 paragraphs of about 330 characters: about 1 MB of Markdown.
+            var paragraphs = Enumerable.Range(0, 3000).Select(i => Paragraph(i, 52)).ToArray();
+            var source = string.Join("\n\n", paragraphs);
+            Assert.InRange(source.Length, 950_000, 1_100_000);
+            panel.Update(ParsedDocument.Parse(source), Context());
+            Dispatcher.UIThread.RunJobs();
+            var before = Children(panel).ToList();
+
+            paragraphs[1500] = "An edited paragraph.";
+            var edited = ParsedDocument.Parse(string.Join("\n\n", paragraphs));
+
+            // Only the second Update is measured (parsing happens off the UI thread in the app), together with the
+            // layout pass it causes, which is what makes the change visible.
+            var stopwatch = Stopwatch.StartNew();
+            panel.Update(edited, Context());
+            panel.UpdateLayout();
+            stopwatch.Stop();
+
+            var after = Children(panel).ToList();
+            Assert.Equal(3000, after.Count);
+            Assert.Single(after.Where((c, i) => !ReferenceEquals(c, before[i])));
+            Assert.NotSame(before[1500], after[1500]);
+            Assert.True(stopwatch.ElapsedMilliseconds < 500, $"Update took {stopwatch.ElapsedMilliseconds} ms");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_InsertBlockAbove_KeepsTopBlockAnchored()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var source = Paragraphs(200);
+            panel.Update(ParsedDocument.Parse(source), Context());
+            panel.ScrollToPosition(50, 0.5);
+            Dispatcher.UIThread.RunJobs();
+            var top = Children(panel)[50];
+            var (index, fraction) = panel.GetTopPosition();
+            Assert.Equal(50, index);
+            var yBefore = ViewportY(top, panel);
+
+            panel.Update(ParsedDocument.Parse("# A new heading\n\n" + Paragraph(999) + "\n\n" + source), Context());
+            Dispatcher.UIThread.RunJobs();
+
+            var (newIndex, newFraction) = panel.GetTopPosition();
+            Assert.Equal(52, newIndex);
+            Assert.Same(top, Children(panel)[52]);
+            Assert.Equal(fraction, newFraction, 0.01);
+            Assert.Equal(yBefore, ViewportY(top, panel), 1.0);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_RemoveTopVisibleBlockAndGrowOneAbove_KeepsNextBlockInPlace()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var paragraphs = Enumerable.Range(0, 100).Select(i => Paragraph(i)).ToList();
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", paragraphs)), Context());
+            panel.ScrollToPosition(30, 0);
+            Dispatcher.UIThread.RunJobs();
+            var next = Children(panel)[31];
+
+            paragraphs.RemoveAt(30);
+            paragraphs[10] = Paragraph(10, 400);
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", paragraphs)), Context());
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal((30, 0.0), panel.GetTopPosition());
+            Assert.Same(next, Children(panel)[30]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_WhileHidden_RestoresAnchorWhenShownAgain()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var source = Paragraphs(100);
+            panel.Update(ParsedDocument.Parse(source), Context());
+            panel.ScrollToPosition(40, 0.25);
+            Dispatcher.UIThread.RunJobs();
+            var top = Children(panel)[40];
+            var raised = 0;
+            panel.UserScrolled += (_, _) => raised++;
+
+            panel.IsVisible = false;
+            Dispatcher.UIThread.RunJobs();
+            panel.Update(ParsedDocument.Parse(Paragraphs(3) + "\n\n" + source), Context());
+            Dispatcher.UIThread.RunJobs();
+            panel.IsVisible = true;
+            Dispatcher.UIThread.RunJobs();
+
+            var (index, fraction) = panel.GetTopPosition();
+            Assert.Equal(43, index);
+            Assert.Same(top, Children(panel)[43]);
+            Assert.Equal(0.25, fraction, 0.01);
+            Assert.Equal(0, raised);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_DocumentPathChanged_RebuildsEverything()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var doc = ParsedDocument.Parse(Paragraphs(3));
+            panel.Update(doc, Context());
+            var before = Children(panel).ToList();
+
+            panel.Update(doc, Context(Path.Combine(_docDir, "other.md")));
+
+            var after = Children(panel).ToList();
+            Assert.Equal(3, after.Count);
+            Assert.All(after, c => Assert.DoesNotContain(c, before));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_AlwaysRendersWithDocumentSource()
+    {
+        var sources = new List<string?>();
+        var panel = new PreviewPanel
+        {
+            Renderer = new MarkdownRenderer { BlockRendererOverride = (_, ctx) => { sources.Add(ctx.Source); return null; } },
+        };
+        var source = Paragraphs(2);
+
+        panel.Update(ParsedDocument.Parse(source), Context());
+
+        Assert.Equal([source, source], sources);
+    }
+
+    [AvaloniaFact]
+    public void Update_FailingBlock_ShowsErrorBoxAndNeverThrows()
+    {
+        var panel = new PreviewPanel
+        {
+            Renderer = new MarkdownRenderer
+            {
+                BlockRendererOverride = (block, _) =>
+                    block is ParagraphBlock { Line: 2 } ? throw new InvalidOperationException("boom") : null,
+            },
+        };
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse("First.\n\nBroken *block*.\n\nLast."), Context());
+
+            var children = Children(panel);
+            Assert.Equal(3, children.Count);
+            var error = Block(panel, 1);
+            Assert.Contains("md-error", error.Classes);
+            var sourceBox = error.GetLogicalDescendants().OfType<SelectableTextBlock>().Last();
+            Assert.Equal("Broken *block*.", sourceBox.Text);
+
+            // Nesting too deep for Markdig: the parse falls back to a source block; the panel shows it.
+            var deep = ParsedDocument.Parse(new string('>', 5000) + " deep");
+            panel.Update(deep, Context());
+            panel.Update(ParsedDocument.Parse(string.Empty), Context());
+            Assert.Empty(Children(panel));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScrollToPosition_ThenGetTopPosition_RoundTrips()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse(Paragraphs(100)), Context());
+
+            foreach (var (block, fraction) in new[] { (37, 0.4), (0, 0.0), (12, 0.75), (60, 0.1) })
+            {
+                panel.ScrollToPosition(block, fraction);
+                Dispatcher.UIThread.RunJobs();
+                var (index, actual) = panel.GetTopPosition();
+                Assert.Equal(block, index);
+                Assert.Equal(fraction, actual, 0.05);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScrollToPosition_DoesNotRaiseUserScrolled()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var source = Paragraphs(100);
+            panel.Update(ParsedDocument.Parse(source), Context());
+            Dispatcher.UIThread.RunJobs();
+            var raised = 0;
+            panel.UserScrolled += (_, _) => raised++;
+
+            panel.ScrollToPosition(20, 0.5);
+            Dispatcher.UIThread.RunJobs();
+            panel.ScrollToPosition(20, 0.5); // no movement: must not leave a stale suppression behind
+            Dispatcher.UIThread.RunJobs();
+            panel.Update(ParsedDocument.Parse(Paragraph(500) + "\n\n" + source), Context());
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, raised);
+
+            // A scroll the panel did not cause (the user dragging, the mouse wheel) is reported.
+            var scroller = Scroller(panel);
+            scroller.Offset = scroller.Offset.WithY(scroller.Offset.Y + 100);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, raised);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScrollToAnchor_HeadingId_ScrollsToHeading()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse(Paragraphs(60) + "\n\n## Target Here\n\n" + Paragraphs(60)), Context());
+
+            Assert.True(panel.ScrollToAnchor("target-here"));
+            Dispatcher.UIThread.RunJobs();
+
+            var heading = Block(panel, 60);
+            Assert.Equal("target-here", PreviewProperties.GetAnchorId(heading));
+            Assert.Equal((60, 0.0), panel.GetTopPosition());
+            Assert.False(panel.ScrollToAnchor("no-such-heading"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScrollToAnchor_FootnoteIds_ScrollToNoteAndBackToReference()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(
+                ParsedDocument.Parse(Paragraphs(30) + "\n\nA claim[^1] here.\n\n" + Paragraphs(60) + "\n\n[^1]: The note."),
+                Context());
+            var viewport = Scroller(panel).Viewport.Height;
+
+            Assert.True(panel.ScrollToAnchor("fn:1"));
+            Dispatcher.UIThread.RunJobs();
+            var note = panel.GetLogicalDescendants().OfType<Control>()
+                .Single(c => PreviewProperties.GetAnchorId(c) == "fn:1");
+            Assert.InRange(ViewportY(note, panel), 0, viewport - 1);
+
+            Assert.True(panel.ScrollToAnchor("fnref:1"));
+            Dispatcher.UIThread.RunJobs();
+            var claim = Children(panel)[30];
+            Assert.Equal(30, panel.GetTopPosition().BlockIndex);
+            Assert.InRange(ViewportY(claim, panel), -claim.Bounds.Height, 1);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void CtrlA_CopiesPlainTextOfWholeDocument()
+    {
+        var clipboard = new FakeClipboard();
+        var panel = new PreviewPanel { Clipboard = clipboard };
+        var window = Show(panel);
+        try
+        {
+            var doc = ParsedDocument.Parse("# Title\n\nSome *text* here.\n\n- one\n- two\n");
+            panel.Update(doc, Context());
+            Dispatcher.UIThread.RunJobs();
+            var paragraph = Children(panel)[1].GetSelfAndLogicalDescendants().OfType<MarkdownTextBlock>().First();
+            paragraph.Focus();
+
+            window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(PlainTextExtractor.Extract(doc), panel.GetPlainText());
+            Assert.Equal([panel.GetPlainText()], clipboard.Texts);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_ImageInChangedBlock_ReusesDecodedBitmap()
+    {
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "images", "sample.png"), Path.Combine(_docDir, "pic.png"));
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse("Intro.\n\n![pic](pic.png) one"), Context());
+            var first = ImageIn(Children(panel)[1]);
+
+            panel.Update(ParsedDocument.Parse("Intro.\n\n![pic](pic.png) two"), Context());
+            var second = ImageIn(Children(panel)[1]);
+
+            Assert.NotSame(first, second);
+            Assert.NotNull(first.Source);
+            Assert.Same(first.Source, second.Source);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static Image ImageIn(Control block) =>
+        block.GetSelfAndLogicalDescendants().OfType<TextBlock>()
+            .SelectMany(t => t.Inlines ?? [])
+            .OfType<InlineUIContainer>()
+            .Select(c => c.Child)
+            .OfType<Image>()
+            .Single();
+}

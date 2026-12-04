@@ -129,7 +129,7 @@ public static class InlineBuilder
         private void AddImage(LinkInline image, RunStyle style)
         {
             var url = image.Url ?? string.Empty;
-            if (ImageInlineRenderer.TryCreate(url, ctx.DocumentPath) is { } control)
+            if (ImageInlineRenderer.TryCreate(url, ctx) is { } control)
             {
                 AddEmbedded(control);
             }

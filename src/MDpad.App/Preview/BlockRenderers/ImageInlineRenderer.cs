@@ -29,11 +29,12 @@ internal static class ImageInlineRenderer
     /// <summary>
     /// An <c>md-image</c> control for a local image, or null when it must be shown as a placeholder. Embedded in a
     /// text block, the image is measured against the block's width and shrinks (never grows) to fit it.
+    /// The bitmap comes from <see cref="RenderContext.Images"/> when the context has one, else it is decoded here.
     /// </summary>
-    public static Control? TryCreate(string url, string? documentPath)
+    public static Control? TryCreate(string url, RenderContext ctx)
     {
-        if (LinkResolver.IsRemote(url) || LinkResolver.ResolveLocalImage(url, documentPath) is not { } path
-            || TryDecode(path) is not { } bitmap)
+        if (LinkResolver.IsRemote(url) || LinkResolver.ResolveLocalImage(url, ctx.DocumentPath) is not { } path
+            || (ctx.Images is { } images ? images.Acquire(path) : TryDecode(path)) is not { } bitmap)
         {
             return null;
         }
@@ -43,7 +44,7 @@ internal static class ImageInlineRenderer
         return image;
     }
 
-    private static Bitmap? TryDecode(string path)
+    internal static Bitmap? TryDecode(string path)
     {
         try
         {

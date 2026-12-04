@@ -14,6 +14,12 @@ public sealed record RenderContext(string? DocumentPath, Action<LinkTarget> OnLi
     /// </summary>
     public string? Source { get; init; }
 
+    /// <summary>
+    /// Where the block being rendered gets its decoded images from (the preview panel's cache, one lease per
+    /// top-level block). Without it, images are decoded afresh. Optional.
+    /// </summary>
+    internal DecodedImageCache.Lease? Images { get; init; }
+
     /// <summary>The context for the children of a container block (one level deeper).</summary>
     public RenderContext Nested() => this with { Depth = Depth + 1 };
 }
