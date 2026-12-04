@@ -136,9 +136,6 @@ public sealed class LatestOnlySchedulerTests : IDisposable
         var scheduler = Create((input, _) => input == 1 ? throw new InvalidOperationException("boom") : input);
 
         scheduler.SubmitNow(1);
-        await Task.Delay(100, TestContext.Current.CancellationToken);
-        Assert.Empty(Applied());
-
         scheduler.SubmitNow(2);
         Assert.True(await NextDispatch());
 
@@ -153,8 +150,73 @@ public sealed class LatestOnlySchedulerTests : IDisposable
         scheduler.Submit(1);
         scheduler.Dispose();
         _time.Advance(Debounce);
+
+        // Deliberate negative assertion: there is no signal for "work that must never start",
+        // so allow a bounded grace period for a (wrongly) started work to show up.
         await Task.Delay(100, TestContext.Current.CancellationToken);
 
         Assert.Empty(Applied());
+        lock (_worked)
+        {
+            Assert.Empty(_worked);
+        }
+    }
+
+    [Fact]
+    public async Task Submit_Newer_CancelsTokenOfRunningWork()
+    {
+        using var started = new SemaphoreSlim(0);
+        using var cancelled = new SemaphoreSlim(0);
+        var scheduler = Create((input, token) =>
+        {
+            if (input == 1)
+            {
+                token.Register(() => cancelled.Release());
+                started.Release();
+            }
+
+            return input;
+        });
+
+        scheduler.SubmitNow(1);
+        Assert.True(await started.WaitAsync(Wait, TestContext.Current.CancellationToken));
+
+        scheduler.SubmitNow(2);
+
+        Assert.True(await cancelled.WaitAsync(Wait, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Dispose_WhileWorkInFlight_NothingApplied()
+    {
+        using var started = new SemaphoreSlim(0);
+        using var gate = new ManualResetEventSlim(false);
+        var scheduler = Create((input, _) =>
+        {
+            started.Release();
+            gate.Wait(Wait);
+            return input;
+        });
+
+        scheduler.SubmitNow(1);
+        Assert.True(await started.WaitAsync(Wait, TestContext.Current.CancellationToken));
+
+        scheduler.Dispose();
+        gate.Set();
+        Assert.True(await NextDispatch());
+
+        Assert.Empty(Applied());
+    }
+
+    [Fact]
+    public async Task Work_ThrowsOperationCanceled_NextSubmitStillWorks()
+    {
+        var scheduler = Create((input, _) => input == 1 ? throw new OperationCanceledException() : input);
+
+        scheduler.SubmitNow(1);
+        scheduler.SubmitNow(2);
+        Assert.True(await NextDispatch());
+
+        Assert.Equal([2], Applied());
     }
 }

@@ -94,7 +94,7 @@ public sealed class LatestOnlyScheduler<TIn, TOut> : IDisposable
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
-        return (Interlocked.Increment(ref _generation), _cts.Token);
+        return (++_generation, _cts.Token);
     }
 
     private void Start(TIn input, long generation, CancellationToken token)
@@ -109,11 +109,13 @@ public sealed class LatestOnlyScheduler<TIn, TOut> : IDisposable
                 }
 
                 var result = _work(input, token);
+                // Assumes Dispose and the dispatched action run on the same (UI) thread, so a
+                // dispose cannot interleave between this check and _apply.
                 _dispatch(() =>
                 {
                     lock (_gate)
                     {
-                        if (_disposed || Interlocked.Read(ref _generation) != generation)
+                        if (_disposed || _generation != generation)
                         {
                             return;
                         }
