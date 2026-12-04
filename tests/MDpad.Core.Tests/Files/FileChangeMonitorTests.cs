@@ -1,0 +1,134 @@
+using MDpad.Core.Files;
+using MDpad.Core.Text;
+
+namespace MDpad.Core.Tests.Files;
+
+public sealed class FileChangeMonitorTests : IDisposable
+{
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("mdpad-monitor-").FullName;
+    private readonly List<ExternalChangeKind> _events = new();
+    private readonly SemaphoreSlim _signal = new(0);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string P(string name) => Path.Combine(_dir, name);
+
+    private FileChangeMonitor Watch(string path)
+    {
+        var monitor = new FileChangeMonitor(path, DocumentFileService.GetStamp(path), Settle);
+        monitor.Changed += kind =>
+        {
+            lock (_events)
+            {
+                _events.Add(kind);
+            }
+
+            _signal.Release();
+        };
+        return monitor;
+    }
+
+    private Task<bool> NextEvent() => _signal.WaitAsync(Wait, TestContext.Current.CancellationToken);
+
+    private ExternalChangeKind[] Events()
+    {
+        lock (_events)
+        {
+            return _events.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(ExternalChangeKind.Deleted, true, ExternalChangeAction.MarkMissing)]
+    [InlineData(ExternalChangeKind.Deleted, false, ExternalChangeAction.MarkMissing)]
+    [InlineData(ExternalChangeKind.Modified, false, ExternalChangeAction.ReloadSilently)]
+    [InlineData(ExternalChangeKind.Modified, true, ExternalChangeAction.AskUser)]
+    public void Policy_Decides(ExternalChangeKind kind, bool dirty, ExternalChangeAction expected)
+    {
+        Assert.Equal(expected, ExternalChangePolicy.Decide(kind, dirty));
+    }
+
+    [Fact]
+    public async Task ExternalWrite_RaisesModified()
+    {
+        var path = P("a.md");
+        File.WriteAllText(path, "one");
+        using var monitor = Watch(path);
+
+        File.WriteAllText(path, "two two");
+
+        Assert.True(await NextEvent());
+        Assert.Equal(new[] { ExternalChangeKind.Modified }, Events());
+    }
+
+    [Fact]
+    public async Task OwnSave_Acknowledged_NoEvent()
+    {
+        var path = P("a.md");
+        File.WriteAllText(path, "one");
+        using var monitor = Watch(path);
+
+        var stamp = new DocumentFileService().Save(path, "own save content", TextEncodingInfo.Utf8NoBom);
+        monitor.Acknowledge(stamp);
+
+        Assert.False(await _signal.WaitAsync(Quiet, TestContext.Current.CancellationToken));
+        Assert.Empty(Events());
+    }
+
+    [Fact]
+    public async Task TruncateThenWrite_SingleModifiedEventAfterSettle()
+    {
+        var path = P("a.md");
+        File.WriteAllText(path, "original content");
+        using var monitor = Watch(path);
+        string? seen = null;
+        monitor.Changed += _ => seen ??= File.ReadAllText(path);
+
+        using (File.Open(path, FileMode.Truncate, FileAccess.Write, FileShare.ReadWrite))
+        {
+        }
+
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        File.WriteAllText(path, "the full new content");
+
+        Assert.True(await NextEvent());
+        Assert.False(await _signal.WaitAsync(Quiet, TestContext.Current.CancellationToken));
+        Assert.Equal(new[] { ExternalChangeKind.Modified }, Events());
+        Assert.Equal("the full new content", seen);
+    }
+
+    [Fact]
+    public async Task ReplaceViaRename_RaisesModified()
+    {
+        var path = P("a.md");
+        File.WriteAllText(path, "one");
+        using var monitor = Watch(path);
+
+        var temp = P("a.md.tmp");
+        File.WriteAllText(temp, "replacement content");
+        File.Move(temp, path, true);
+
+        Assert.True(await NextEvent());
+        Assert.Equal(new[] { ExternalChangeKind.Modified }, Events());
+    }
+
+    [Fact]
+    public async Task Delete_RaisesDeleted_ThenRecreate_RaisesModified()
+    {
+        var path = P("a.md");
+        File.WriteAllText(path, "one");
+        using var monitor = Watch(path);
+
+        File.Delete(path);
+        Assert.True(await NextEvent());
+
+        File.WriteAllText(path, "back again");
+        Assert.True(await NextEvent());
+
+        Assert.Equal(new[] { ExternalChangeKind.Deleted, ExternalChangeKind.Modified }, Events());
+    }
+}
