@@ -35,6 +35,12 @@ public static partial class LinkResolver
     [GeneratedRegex(@"^[A-Za-z]:[\\/]")]
     private static partial Regex DriveRegex();
 
+    private const int MaxPathLength = 4096;
+
+    /// <summary>
+    /// Decides what a clicked link does. Only http, https and mailto become External; unknown schemes,
+    /// UNC/network paths, control characters and unresolvable paths yield Unsupported.
+    /// </summary>
     public static LinkTarget Resolve(string url, string? documentPath)
     {
         if (string.IsNullOrWhiteSpace(url))
@@ -43,6 +49,10 @@ public static partial class LinkResolver
         }
 
         var trimmed = url.Trim();
+        if (HasControlCharacter(trimmed))
+        {
+            return new LinkTarget.Unsupported(url);
+        }
 
         if (trimmed.StartsWith('#'))
         {
@@ -94,7 +104,7 @@ public static partial class LinkResolver
         }
 
         var trimmed = url.Trim();
-        if (trimmed.StartsWith("//", StringComparison.Ordinal) || GetScheme(trimmed) is not null)
+        if (HasControlCharacter(trimmed) || trimmed.StartsWith("//", StringComparison.Ordinal) || GetScheme(trimmed) is not null)
         {
             return null;
         }
@@ -104,6 +114,7 @@ public static partial class LinkResolver
         return ToFullPath(Unescape(pathPart), documentPath);
     }
 
+    /// <summary>True for http and https URLs (the only ones the preview may fetch images from).</summary>
     public static bool IsRemote(string url)
     {
         var scheme = string.IsNullOrWhiteSpace(url) ? null : GetScheme(url.Trim());
@@ -122,9 +133,15 @@ public static partial class LinkResolver
         return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
     }
 
+    private static bool HasControlCharacter(string text) => text.Any(c => c < ' ');
+
+    private static bool IsSeparator(char c) => c is '/' or '\\';
+
+    /// <summary>Absolute path, or null when empty, network (UNC), invalid or unresolvable.</summary>
     private static string? ToFullPath(string path, string? documentPath)
     {
-        if (path.Length == 0)
+        if (path.Length == 0 || HasControlCharacter(path) || path.Length > MaxPathLength
+            || (path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1])))
         {
             return null;
         }
@@ -135,13 +152,30 @@ public static partial class LinkResolver
             return path;
         }
 
-        if (Path.IsPathRooted(path))
+        try
         {
-            return Path.GetFullPath(path);
-        }
+            string full;
+            if (Path.IsPathRooted(path))
+            {
+                full = Path.GetFullPath(path);
+            }
+            else
+            {
+                var directory = documentPath is null ? null : Path.GetDirectoryName(documentPath);
+                if (string.IsNullOrEmpty(directory))
+                {
+                    return null;
+                }
 
-        var directory = documentPath is null ? null : Path.GetDirectoryName(documentPath);
-        return string.IsNullOrEmpty(directory) ? null : Path.GetFullPath(Path.Combine(directory, path));
+                full = Path.GetFullPath(Path.Combine(directory, path));
+            }
+
+            return full.Length > MaxPathLength || full.StartsWith(@"\\", StringComparison.Ordinal) ? null : full;
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
     private static string Unescape(string value)

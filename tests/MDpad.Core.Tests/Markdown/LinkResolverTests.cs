@@ -123,4 +123,75 @@ public class LinkResolverTests
     {
         Assert.Equal(expected, LinkResolver.IsRemote(url));
     }
+
+    [Fact]
+    public void Resolve_External_KeepsUri()
+    {
+        var result = Assert.IsType<LinkTarget.External>(LinkResolver.Resolve("https://x.y/a?b=1", Doc));
+        Assert.Equal("https", result.Uri.Scheme);
+        Assert.Equal("https://x.y/a?b=1", result.Uri.AbsoluteUri);
+    }
+
+    [Fact]
+    public void Resolve_LoneHash_IsUnsupported()
+    {
+        Assert.IsType<LinkTarget.Unsupported>(LinkResolver.Resolve("#", Doc));
+    }
+
+    [Fact]
+    public void Resolve_EmptyFragment_HasNullAnchor()
+    {
+        var result = Assert.IsType<LinkTarget.MarkdownFile>(LinkResolver.Resolve("docs/x.md#", Doc));
+        Assert.Null(result.Anchor);
+    }
+
+    [Fact]
+    public void Resolve_NulCharacter_IsUnsupported()
+    {
+        Assert.IsType<LinkTarget.Unsupported>(LinkResolver.Resolve("a%00.md", Doc));
+    }
+
+    [Fact]
+    public void Resolve_ControlCharacter_IsUnsupported()
+    {
+        Assert.IsType<LinkTarget.Unsupported>(LinkResolver.Resolve("java\tscript:alert(1)", Doc));
+    }
+
+    [Fact]
+    public void Resolve_OverlongPath_IsUnsupported()
+    {
+        Assert.IsType<LinkTarget.Unsupported>(LinkResolver.Resolve(new string('a', 5000) + ".md", Doc));
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share\x.md")]
+    [InlineData("%5C%5Cserver%5Cshare%5Cx.md")]
+    [InlineData("/\\server/share/x.md")]
+    public void Resolve_BackslashUnc_IsUnsupported(string url)
+    {
+        Assert.IsType<LinkTarget.Unsupported>(LinkResolver.Resolve(url, Doc));
+    }
+
+    [Fact]
+    public void ResolveLocalImage_NulCharacter_IsNull()
+    {
+        Assert.Null(LinkResolver.ResolveLocalImage("a%00.png", Doc));
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share\a.png")]
+    [InlineData("%5C%5Cserver%5Cshare%5Ca.png")]
+    [InlineData("//server/share/a.png")]
+    public void ResolveLocalImage_Unc_IsNull(string url)
+    {
+        Assert.Null(LinkResolver.ResolveLocalImage(url, Doc));
+    }
+
+    [Fact]
+    public void ResolveLocalImage_DecodesAndStripsQueryAndFragment()
+    {
+        Assert.Equal(
+            Path.GetFullPath(Path.Combine(Dir, "my img.png")),
+            LinkResolver.ResolveLocalImage("my%20img.png?v=2#frag", Doc));
+    }
 }
