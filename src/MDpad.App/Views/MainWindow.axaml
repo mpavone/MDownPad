@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MDpad.App.Views.MainWindow"
+        x:DataType="Window"
+        Title="MDpad"
+        Width="900" Height="640">
+  <DockPanel>
+    <Menu x:Name="MainMenu" DockPanel.Dock="Top">
+      <MenuItem Header="_File" />
+      <MenuItem Header="_Edit" />
+      <MenuItem Header="_View" />
+      <MenuItem Header="_Help" />
+    </Menu>
+    <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Padding="8,4" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <TextBlock Text="Ready" />
+    </Border>
+    <Grid />
+  </DockPanel>
+</Window>

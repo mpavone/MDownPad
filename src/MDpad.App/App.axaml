@@ -4,5 +4,7 @@
              RequestedThemeVariant="Default">
   <Application.Styles>
     <FluentTheme />
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+    <!-- TODO(Task 16): StyleInclude for Preview/PreviewStyles.axaml. -->
   </Application.Styles>
 </Application>

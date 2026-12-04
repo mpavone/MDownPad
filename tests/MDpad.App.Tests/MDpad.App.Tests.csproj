@@ -7,7 +7,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit.v3" />
+    <!-- Avalonia.Headless.XUnit 12.2.1 is compiled against xunit.v3 3.2.x; 4.x breaks discovery (MissingMethodException). -->
+    <PackageReference Include="xunit.v3" VersionOverride="3.2.2" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Avalonia.Headless.XUnit" />
   </ItemGroup>
