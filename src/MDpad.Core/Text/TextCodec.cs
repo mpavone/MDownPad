@@ -4,73 +4,91 @@ namespace MDpad.Core.Text;
 
 public static class TextCodec
 {
-    static TextCodec() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
+    private static readonly byte[] Utf16LeBom = [0xFF, 0xFE];
+    private static readonly byte[] Utf16BeBom = [0xFE, 0xFF];
 
+    private static readonly Encoding[] Strict;
+    private static readonly Encoding[] Lenient;
+
+    static TextCodec()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Strict = Build(strict: true);
+        Lenient = Build(strict: false);
+    }
+
+    private static Encoding[] Build(bool strict)
+    {
+        var enc = strict ? EncoderFallback.ExceptionFallback : EncoderFallback.ReplacementFallback;
+        var dec = strict ? DecoderFallback.ExceptionFallback : DecoderFallback.ReplacementFallback;
+        var result = new Encoding[Enum.GetValues<TextEncodingKind>().Length];
+        result[(int)TextEncodingKind.Utf8] = new UTF8Encoding(false, strict);
+        result[(int)TextEncodingKind.Utf16LE] = new UnicodeEncoding(false, false, strict);
+        result[(int)TextEncodingKind.Utf16BE] = new UnicodeEncoding(true, false, strict);
+        result[(int)TextEncodingKind.Windows1252] = Encoding.GetEncoding(1252, enc, dec);
+        result[(int)TextEncodingKind.Latin1] = Encoding.GetEncoding("iso-8859-1", enc, dec);
+        return result;
+    }
+
+    /// <summary>
+    /// Detects the encoding and decodes without ever replacing characters: invalid content falls back
+    /// to an encoding that reproduces the original bytes exactly (Windows-1252, else Latin1).
+    /// </summary>
     public static DecodedText Decode(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.StartsWith("﻿"u8))
+        if (TryBom(bytes, out var kind, out var bomLength))
         {
-            return new DecodedText(
-                GetEncoding(TextEncodingKind.Utf8).GetString(bytes[3..]),
-                new TextEncodingInfo(TextEncodingKind.Utf8, true));
-        }
-
-        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-        {
-            return new DecodedText(
-                GetEncoding(TextEncodingKind.Utf16LE).GetString(bytes[2..]),
-                new TextEncodingInfo(TextEncodingKind.Utf16LE, true));
-        }
-
-        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-        {
-            return new DecodedText(
-                GetEncoding(TextEncodingKind.Utf16BE).GetString(bytes[2..]),
-                new TextEncodingInfo(TextEncodingKind.Utf16BE, true));
+            try
+            {
+                return new DecodedText(
+                    Strict[(int)kind].GetString(bytes[bomLength..]),
+                    new TextEncodingInfo(kind, true));
+            }
+            catch (DecoderFallbackException)
+            {
+                return DecodeLatin1(bytes);
+            }
         }
 
         try
         {
-            var strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
-            return new DecodedText(strict.GetString(bytes), TextEncodingInfo.Utf8NoBom);
+            return new DecodedText(Strict[(int)TextEncodingKind.Utf8].GetString(bytes), TextEncodingInfo.Utf8NoBom);
         }
         catch (DecoderFallbackException)
         {
-            return Decode(bytes, TextEncodingKind.Windows1252);
+            var text = Strict[(int)TextEncodingKind.Windows1252].GetString(bytes);
+            var reencoded = Strict[(int)TextEncodingKind.Windows1252].GetBytes(text);
+            return bytes.SequenceEqual(reencoded)
+                ? new DecodedText(text, new TextEncodingInfo(TextEncodingKind.Windows1252, false))
+                : DecodeLatin1(bytes);
         }
     }
 
+    /// <summary>
+    /// Decodes with the encoding the user explicitly chose. Invalid bytes are tolerated (replaced with
+    /// U+FFFD), and a BOM matching the chosen encoding is stripped and reported via HasBom.
+    /// </summary>
     public static DecodedText Decode(ReadOnlySpan<byte> bytes, TextEncodingKind forced)
     {
-        var hasBom = false;
         var content = bytes;
-        var preamble = GetEncoding(forced).Preamble;
-        if (forced is TextEncodingKind.Utf8 or TextEncodingKind.Utf16LE or TextEncodingKind.Utf16BE
-            && bytes.StartsWith(preamble))
+        var hasBom = false;
+        var bom = Preamble(forced);
+        if (bom.Length > 0 && bytes.StartsWith(bom))
         {
             hasBom = true;
-            content = bytes[preamble.Length..];
+            content = bytes[bom.Length..];
         }
 
-        return new DecodedText(GetEncoding(forced).GetString(content), new TextEncodingInfo(forced, hasBom));
+        return new DecodedText(Lenient[(int)forced].GetString(content), new TextEncodingInfo(forced, hasBom));
     }
 
     public static bool TryEncode(string text, TextEncodingInfo encoding, out byte[] bytes)
     {
-        var strict = GetEncoding(encoding.Kind, throwOnInvalid: true);
         try
         {
-            var body = strict.GetBytes(text);
-            if (!encoding.HasBom)
-            {
-                bytes = body;
-                return true;
-            }
-
-            var preamble = strict.GetPreamble();
-            bytes = new byte[preamble.Length + body.Length];
-            preamble.CopyTo(bytes, 0);
-            body.CopyTo(bytes, preamble.Length);
+            var body = Strict[(int)encoding.Kind].GetBytes(text);
+            bytes = encoding.HasBom ? [.. Preamble(encoding.Kind), .. body] : body;
             return true;
         }
         catch (EncoderFallbackException)
@@ -80,19 +98,32 @@ public static class TextCodec
         }
     }
 
-    private static Encoding GetEncoding(TextEncodingKind kind, bool throwOnInvalid = false) => kind switch
+    private static DecodedText DecodeLatin1(ReadOnlySpan<byte> bytes) =>
+        new(Strict[(int)TextEncodingKind.Latin1].GetString(bytes), new TextEncodingInfo(TextEncodingKind.Latin1, false));
+
+    private static byte[] Preamble(TextEncodingKind kind) => kind switch
     {
-        TextEncodingKind.Utf8 => new UTF8Encoding(true, throwOnInvalid),
-        TextEncodingKind.Utf16LE => new UnicodeEncoding(false, true, throwOnInvalid),
-        TextEncodingKind.Utf16BE => new UnicodeEncoding(true, true, throwOnInvalid),
-        TextEncodingKind.Windows1252 => Encoding.GetEncoding(
-            1252,
-            throwOnInvalid ? EncoderFallback.ExceptionFallback : EncoderFallback.ReplacementFallback,
-            DecoderFallback.ReplacementFallback),
-        TextEncodingKind.Latin1 => throwOnInvalid
-            ? Encoding.GetEncoding(
-                "iso-8859-1", EncoderFallback.ExceptionFallback, DecoderFallback.ReplacementFallback)
-            : Encoding.Latin1,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        TextEncodingKind.Utf8 => Utf8Bom,
+        TextEncodingKind.Utf16LE => Utf16LeBom,
+        TextEncodingKind.Utf16BE => Utf16BeBom,
+        _ => [],
     };
+
+    private static bool TryBom(ReadOnlySpan<byte> bytes, out TextEncodingKind kind, out int length)
+    {
+        foreach (var candidate in new[] { TextEncodingKind.Utf8, TextEncodingKind.Utf16LE, TextEncodingKind.Utf16BE })
+        {
+            var bom = Preamble(candidate);
+            if (bytes.StartsWith(bom))
+            {
+                kind = candidate;
+                length = bom.Length;
+                return true;
+            }
+        }
+
+        kind = default;
+        length = 0;
+        return false;
+    }
 }
