@@ -31,35 +31,53 @@ public static class TextSearch
     /// </summary>
     public static TextMatch? FindNext(string text, string query, int from, SearchOptions o, bool backward = false)
     {
-        var matches = FindAll(text, query, o);
-        if (matches.Count == 0)
+        if (query.Length == 0)
         {
             return null;
         }
 
         from = Math.Clamp(from, 0, text.Length);
-        if (backward)
+        try
         {
-            for (var i = matches.Count - 1; i >= 0; i--)
+            if (backward)
             {
-                if (matches[i].Start + matches[i].Length <= from)
+                var matches = FindAll(text, query, o);
+                for (var i = matches.Count - 1; i >= 0; i--)
                 {
-                    return matches[i];
+                    if (matches[i].Start + matches[i].Length <= from)
+                    {
+                        return matches[i];
+                    }
                 }
+
+                return matches.Count > 0 ? matches[^1] : null;
             }
 
-            return matches[^1];
+            var regex = Build(query, o);
+            var found = FirstNonEmpty(regex.Match(text, from), int.MaxValue);
+            return found ?? FirstNonEmpty(regex.Match(text, 0), from);
         }
-
-        foreach (var m in matches)
+        catch (ArgumentException)
         {
-            if (m.Start >= from)
+            return null;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return null;
+        }
+    }
+
+    private static TextMatch? FirstNonEmpty(Match m, int startLimit)
+    {
+        for (; m.Success && m.Index < startLimit; m = m.NextMatch())
+        {
+            if (m.Length > 0)
             {
-                return m;
+                return new TextMatch(m.Index, m.Length);
             }
         }
 
-        return matches[0];
+        return null;
     }
 
     /// <summary>All non-empty matches in document order. Zero-length matches are skipped.</summary>
@@ -93,8 +111,12 @@ public static class TextSearch
         }
     }
 
-    /// <summary>The replacement text for a match; <c>$1</c>-style groups are expanded only in regex mode.</summary>
-    public static string ExpandReplacement(string text, TextMatch m, string query, string replacement, SearchOptions o)
+    /// <summary>
+    /// The replacement text for a match; <c>$1</c>-style groups are expanded only in regex mode (plain mode returns
+    /// the replacement literally and never null). Returns null in regex mode when the match cannot be reproduced
+    /// with full surrounding context, on timeout, or on a regex error; callers should skip such matches.
+    /// </summary>
+    public static string? ExpandReplacement(string text, TextMatch m, string query, string replacement, SearchOptions o)
     {
         if (!o.UseRegex)
         {
@@ -103,16 +125,16 @@ public static class TextSearch
 
         try
         {
-            var match = Build(query, o).Match(text, m.Start, m.Length);
-            return match.Success ? match.Result(replacement) : replacement;
+            var match = Build(query, o).Match(text, Math.Clamp(m.Start, 0, text.Length));
+            return match.Success && match.Index == m.Start && match.Length == m.Length ? match.Result(replacement) : null;
         }
         catch (ArgumentException)
         {
-            return replacement;
+            return null;
         }
         catch (RegexMatchTimeoutException)
         {
-            return replacement;
+            return null;
         }
     }
 

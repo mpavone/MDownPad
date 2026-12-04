@@ -128,4 +128,54 @@ public class TextSearchTests
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2));
         Assert.Empty(TextSearch.FindAll(text, "(a+)+$", Rx));
     }
+
+    [Fact]
+    public void ExpandReplacement_Lookbehind_ExpandsGroup()
+    {
+        Assert.Equal("[42]", TextSearch.ExpandReplacement("cost $42", new TextMatch(6, 2), @"(?<=\$)(\d+)", "[$1]", Rx));
+    }
+
+    [Fact]
+    public void ExpandReplacement_Lookahead_ExpandsGroup()
+    {
+        Assert.Equal("10em", TextSearch.ExpandReplacement("10px", new TextMatch(0, 2), @"(\d+)(?=px)", "$1em", Rx));
+    }
+
+    [Fact]
+    public void ExpandReplacement_WordBoundary_Works()
+    {
+        Assert.Equal("X", TextSearch.ExpandReplacement("a cat b", new TextMatch(2, 3), @"\bcat\b", "X", Rx));
+    }
+
+    [Fact]
+    public void ExpandReplacement_MismatchedMatch_ReturnsNull()
+    {
+        Assert.Null(TextSearch.ExpandReplacement("abc", new TextMatch(1, 1), @"x", "y", Rx));
+        Assert.Null(TextSearch.ExpandReplacement("abc", new TextMatch(0, 2), @"a", "y", Rx));
+    }
+
+    [Fact]
+    public void ExpandReplacement_PlainMode_NeverNull()
+    {
+        Assert.Equal("y", TextSearch.ExpandReplacement("abc", new TextMatch(2, 1), "zzz", "y", Plain));
+    }
+
+    [Fact]
+    public void FindNext_Forward_FromAtMatchStart_ReturnsThatMatch()
+    {
+        Assert.Equal(new TextMatch(2, 1), TextSearch.FindNext("a b", "b", 2, Plain));
+    }
+
+    [Fact]
+    public void FindNext_Backward_FromAtMatchEnd_ReturnsThatMatch()
+    {
+        Assert.Equal(new TextMatch(2, 1), TextSearch.FindNext("a b c", "b", 3, Plain, backward: true));
+    }
+
+    [Fact]
+    public void FindNext_WholeWordRegex_Works()
+    {
+        var o = new SearchOptions(false, true, true);
+        Assert.Equal(new TextMatch(5, 2), TextSearch.FindNext("ab12 34", @"\d+", 0, o));
+    }
 }
