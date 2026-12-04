@@ -101,6 +101,75 @@
     <Setter Property="Padding" Value="12,8,12,0" />
   </Style>
 
+  <!-- Lists: marker column + content column; blocks inside items sit closer together. -->
+  <Style Selector="Grid.md-list-item">
+    <Setter Property="Margin" Value="0,0,0,2" />
+  </Style>
+  <Style Selector="TextBlock.md-list-marker">
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="Margin" Value="4,0,6,0" />
+    <Setter Property="TextAlignment" Value="Right" />
+  </Style>
+  <Style Selector="CheckBox.md-task">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="8,0,6,0" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="StackPanel.md-list-item-content > :is(Control).md-block, StackPanel.md-footnote-content > :is(Control).md-block">
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+
+  <!-- Tables. -->
+  <Style Selector="Border.md-table-cell">
+    <Setter Property="BorderBrush" Value="{DynamicResource MdRuleBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="10,5" />
+  </Style>
+  <Style Selector="Border.md-table-header">
+    <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
+  </Style>
+  <Style Selector="Border.md-table-header > SelectableTextBlock">
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+
+  <!-- Images and their placeholders. -->
+  <Style Selector="Run.md-image-placeholder">
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Foreground" Value="{DynamicResource MdMutedForegroundBrush}" />
+  </Style>
+
+  <!-- Footnotes. -->
+  <Style Selector="Border.md-footnotes-separator">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource MdRuleBrush}" />
+    <Setter Property="Margin" Value="0,8,0,8" />
+  </Style>
+  <Style Selector="TextBlock.md-footnote-number">
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="Foreground" Value="{DynamicResource MdMutedForegroundBrush}" />
+  </Style>
+  <Style Selector="StackPanel.md-footnotes SelectableTextBlock">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- Definition lists. -->
+  <Style Selector="SelectableTextBlock.md-deflist-term">
+    <Setter Property="Margin" Value="0,0,0,2" />
+  </Style>
+
+  <!-- YAML front matter. -->
+  <Style Selector="Border.md-frontmatter">
+    <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="Border.md-frontmatter > SelectableTextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource MdMutedForegroundBrush}" />
+  </Style>
+
   <!-- Thematic break. -->
   <Style Selector="Border.md-hr">
     <Setter Property="Height" Value="2" />

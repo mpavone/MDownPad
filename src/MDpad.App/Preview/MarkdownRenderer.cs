@@ -1,5 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Media;
+using Markdig.Extensions.DefinitionLists;
+using Markdig.Extensions.Footnotes;
+using Markdig.Extensions.Tables;
+using Markdig.Extensions.Yaml;
 using Markdig.Syntax;
 using MDpad.App.Preview.BlockRenderers;
 
@@ -13,6 +17,9 @@ namespace MDpad.App.Preview;
 public sealed class MarkdownRenderer
 {
     public const string ErrorMessage = "Could not render this block";
+
+    /// <summary>Container nesting deeper than this renders as plain source text.</summary>
+    public const int MaxDepth = 32;
 
     /// <summary>Monospace font with per-platform fallbacks (no font is bundled for code).</summary>
     public static FontFamily MonospaceFont { get; } =
@@ -39,17 +46,29 @@ public sealed class MarkdownRenderer
         return control;
     }
 
-    private Control Dispatch(Block block, RenderContext ctx) => block switch
-    {
-        HeadingBlock heading => HeadingRenderer.Render(heading, ctx),
-        ParagraphBlock paragraph => ParagraphRenderer.Render(paragraph, ctx),
-        CodeBlock code => CodeBlockRenderer.Render(code),
-        QuoteBlock quote => QuoteRenderer.Render(quote, ctx, this),
-        ThematicBreakBlock => ThematicBreakRenderer.Render(),
-        HtmlBlock html => HtmlBlockRenderer.Render(html),
-        // Remaining block types (lists, tables, ...) get dedicated renderers in a later task.
-        _ => CreatePlainText(GetSourceText(block, ctx)),
-    };
+    private Control Dispatch(Block block, RenderContext ctx) => ctx.Depth > MaxDepth
+        ? CreatePlainText(GetSourceText(block, ctx))
+        : block switch
+        {
+            HeadingBlock heading => HeadingRenderer.Render(heading, ctx),
+            ParagraphBlock paragraph => ParagraphRenderer.Render(paragraph, ctx),
+            // Before CodeBlock: front matter derives from it.
+            YamlFrontMatterBlock frontMatter => FrontMatterRenderer.Render(frontMatter),
+            CodeBlock code => CodeBlockRenderer.Render(code),
+            QuoteBlock quote => QuoteRenderer.Render(quote, ctx, this),
+            ListBlock list => ListRenderer.Render(list, ctx, this),
+            Table table => TableRenderer.Render(table, ctx),
+            FootnoteGroup footnotes => FootnoteRenderer.Render(footnotes, ctx, this),
+            DefinitionList definitions => DefinitionListRenderer.Render(definitions, ctx, this),
+            // Link reference definitions show nothing, but still get a control so indices match the document's blocks.
+            LinkReferenceDefinitionGroup or LinkReferenceDefinition => new Panel { Height = 0, Margin = default },
+            ThematicBreakBlock => ThematicBreakRenderer.Render(),
+            HtmlBlock html => HtmlBlockRenderer.Render(html),
+            _ => CreatePlainText(GetSourceText(block, ctx)),
+        };
+
+    /// <summary>A container's child blocks, or the block itself when it is a leaf.</summary>
+    internal static IEnumerable<Block> ChildrenOf(Block block) => block is ContainerBlock container ? container : [block];
 
     /// <summary>A plain, selectable paragraph showing <paramref name="text"/> verbatim.</summary>
     internal static Control CreatePlainText(string text)

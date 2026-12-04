@@ -1,6 +1,12 @@
+using System.Globalization;
+using System.Text;
+using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
+using Markdig.Extensions.Footnotes;
+using Markdig.Extensions.TaskLists;
 using Markdig.Syntax.Inlines;
+using MDpad.App.Preview.BlockRenderers;
 using MDpad.Core.Markdown;
 using MarkdigInline = Markdig.Syntax.Inlines.Inline;
 
@@ -15,6 +21,9 @@ public static class InlineBuilder
     /// </summary>
     private static readonly Lazy<int> LineBreakLength =
         new(() => new InlineCollection { new LineBreak() }.Text?.Length ?? 1);
+
+    /// <summary>An embedded control (<see cref="InlineUIContainer"/>) occupies one position in the text layout.</summary>
+    private const int EmbeddedControlLength = 1;
 
     public static void Build(ContainerInline? inlines, MarkdownTextBlock target, RenderContext ctx)
     {
@@ -33,12 +42,16 @@ public static class InlineBuilder
         bool Code,
         bool Link,
         bool Mark,
+        bool ImagePlaceholder,
         BaselineAlignment? Baseline);
 
     private sealed class Builder(MarkdownTextBlock target, RenderContext ctx)
     {
         private readonly InlineCollection _inlines = target.Inlines ??= [];
         private int _offset;
+
+        /// <summary>Set after a task-list marker so the space that separated it from the item text is dropped.</summary>
+        private bool _trimLeadingSpace;
 
         public void AddChildren(ContainerInline container, RunStyle style)
         {
@@ -75,8 +88,7 @@ public static class InlineBuilder
                     AddLink(autolink.IsEmail ? "mailto:" + autolink.Url : autolink.Url, style, s => Emit(autolink.Url, s));
                     break;
                 case LinkInline { IsImage: true } image:
-                    // Images get real rendering in a later task; until then their alt text stands in.
-                    AddChildren(image, style);
+                    AddImage(image, style);
                     break;
                 case LinkInline link:
                     AddLink(link.Url ?? string.Empty, style, s => AddChildren(link, s));
@@ -86,6 +98,19 @@ public static class InlineBuilder
                     break;
                 case ContainerInline container:
                     AddChildren(container, style);
+                    break;
+                case TaskList:
+                    // The list item shows a check box instead; the "[ ]" text is not repeated.
+                    _trimLeadingSpace = true;
+                    break;
+                case FootnoteLink { IsBackLink: true } backLink:
+                    Emit(" ", style);
+                    AddLink("#fnref:" + backLink.Index.ToString(CultureInfo.InvariantCulture), style, s => Emit("↩", s));
+                    break;
+                case FootnoteLink reference:
+                    var order = reference.Footnote.Order.ToString(CultureInfo.InvariantCulture);
+                    AddLink("#fn:" + order, style with { Baseline = BaselineAlignment.Superscript }, s => Emit(order, s));
+                    AddAnchor("fnref:" + reference.Index.ToString(CultureInfo.InvariantCulture));
                     break;
                 default:
                     // An inline type without dedicated rendering keeps its literal source so no text disappears.
@@ -99,6 +124,67 @@ public static class InlineBuilder
             && inline.Span.End < source.Length
                 ? source.Substring(inline.Span.Start, inline.Span.Length)
                 : string.Empty;
+
+        /// <summary>A local image as an embedded control, else placeholder text with the alt text and URL.</summary>
+        private void AddImage(LinkInline image, RunStyle style)
+        {
+            var url = image.Url ?? string.Empty;
+            if (ImageInlineRenderer.TryCreate(url, ctx.DocumentPath) is { } control)
+            {
+                AddEmbedded(control);
+            }
+            else
+            {
+                Emit(ImageInlineRenderer.PlaceholderText(AltText(image), url), style with { ImagePlaceholder = true });
+            }
+        }
+
+        /// <summary>A zero-size marker carrying an anchor id, so in-document links can scroll to this spot.</summary>
+        private void AddAnchor(string id)
+        {
+            var marker = new Panel { Width = 0, Height = 0 };
+            PreviewProperties.SetAnchorId(marker, id);
+            AddEmbedded(marker);
+        }
+
+        private void AddEmbedded(Control control)
+        {
+            _trimLeadingSpace = false;
+            _inlines.Add(new InlineUIContainer(control));
+            _offset += EmbeddedControlLength;
+        }
+
+        private static string AltText(ContainerInline container)
+        {
+            var builder = new StringBuilder();
+            AppendAltText(container, builder);
+            return builder.ToString();
+        }
+
+        private static void AppendAltText(ContainerInline container, StringBuilder builder)
+        {
+            for (var child = container.FirstChild; child is not null; child = child.NextSibling)
+            {
+                switch (child)
+                {
+                    case LiteralInline literal:
+                        builder.Append(literal.Content.AsSpan());
+                        break;
+                    case CodeInline code:
+                        builder.Append(code.Content);
+                        break;
+                    case HtmlEntityInline entity:
+                        builder.Append(entity.Transcoded.AsSpan());
+                        break;
+                    case LineBreakInline:
+                        builder.Append(' ');
+                        break;
+                    case ContainerInline nested:
+                        AppendAltText(nested, builder);
+                        break;
+                }
+            }
+        }
 
         private static RunStyle Apply(EmphasisInline emphasis, RunStyle style) =>
             (emphasis.DelimiterChar, emphasis.DelimiterCount) switch
@@ -130,6 +216,12 @@ public static class InlineBuilder
 
         private void Emit(string text, RunStyle style)
         {
+            if (_trimLeadingSpace)
+            {
+                _trimLeadingSpace = false;
+                text = text.TrimStart(' ');
+            }
+
             if (text.Length == 0)
             {
                 return;
@@ -181,6 +273,11 @@ public static class InlineBuilder
             if (style.Mark)
             {
                 run.Classes.Add("md-mark");
+            }
+
+            if (style.ImagePlaceholder)
+            {
+                run.Classes.Add("md-image-placeholder");
             }
 
             _inlines.Add(run);

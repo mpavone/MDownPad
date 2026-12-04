@@ -77,10 +77,21 @@ public class RendererTextTests
     [AvaloniaFact]
     public void UnknownInline_EmitsItsSourceText()
     {
-        var text = Assert.IsType<MarkdownTextBlock>(Render("Claim[^1] here.\n\n[^1]: The note."));
+        // No pipeline inline is left without dedicated rendering, so the paragraph gets a custom inline type.
+        const string markdown = "Claim{{x}} here.";
+        var doc = ParsedDocument.Parse(markdown);
+        var paragraph = Assert.IsType<Markdig.Syntax.ParagraphBlock>(doc.Ast[0]);
+        paragraph.Inline!.Clear();
+        paragraph.Inline.AppendChild(new Markdig.Syntax.Inlines.LiteralInline("Claim"));
+        paragraph.Inline.AppendChild(new UnknownInline { Span = new Markdig.Syntax.SourceSpan(5, 9) });
+        paragraph.Inline.AppendChild(new Markdig.Syntax.Inlines.LiteralInline(" here."));
 
-        Assert.Equal("Claim[^1] here.", TextOf(text));
+        var control = new MarkdownRenderer().RenderBlock(paragraph, new RenderContext(DocPath, _activated.Add) { Source = markdown });
+
+        Assert.Equal(markdown, TextOf(Assert.IsType<MarkdownTextBlock>(control)));
     }
+
+    private sealed class UnknownInline : Markdig.Syntax.Inlines.LeafInline;
 
     [AvaloniaFact]
     public void Heading_HasAnchorId()
