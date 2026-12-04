@@ -86,7 +86,7 @@ public sealed class FileChangeMonitorTests : IDisposable
         File.WriteAllText(path, "original content");
         using var monitor = Watch(path);
         string? seen = null;
-        monitor.Changed += _ => seen ??= File.ReadAllText(path);
+        monitor.Changed += _ => Volatile.Write(ref seen, Volatile.Read(ref seen) ?? File.ReadAllText(path));
 
         using (File.Open(path, FileMode.Truncate, FileAccess.Write, FileShare.ReadWrite))
         {
@@ -98,7 +98,7 @@ public sealed class FileChangeMonitorTests : IDisposable
         Assert.True(await NextEvent());
         Assert.False(await _signal.WaitAsync(Quiet, TestContext.Current.CancellationToken));
         Assert.Equal(new[] { ExternalChangeKind.Modified }, Events());
-        Assert.Equal("the full new content", seen);
+        Assert.Equal("the full new content", Volatile.Read(ref seen));
     }
 
     [Fact]
@@ -130,5 +130,20 @@ public sealed class FileChangeMonitorTests : IDisposable
         Assert.True(await NextEvent());
 
         Assert.Equal(new[] { ExternalChangeKind.Deleted, ExternalChangeKind.Modified }, Events());
+    }
+
+    [Fact]
+    public async Task Dispose_RightAfterExternalWrite_NoEventAndSecondDisposeSafe()
+    {
+        var path = P("a.md");
+        File.WriteAllText(path, "one");
+        var monitor = Watch(path);
+
+        File.WriteAllText(path, "changed content");
+        monitor.Dispose();
+
+        Assert.False(await _signal.WaitAsync(Quiet, TestContext.Current.CancellationToken));
+        Assert.Empty(Events());
+        monitor.Dispose();
     }
 }
