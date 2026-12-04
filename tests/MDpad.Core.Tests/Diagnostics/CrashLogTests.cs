@@ -22,6 +22,18 @@ public sealed class CrashLogTests : IDisposable
     }
 
     [Fact]
+    public void CrashLog_TwoWritesSameSecond_KeepBoth()
+    {
+        var paths = Enumerable.Range(0, 5).Select(i => CrashLog.Write(_dir, new Exception($"err{i}"))).ToArray();
+
+        Assert.Equal(5, paths.Distinct().Count());
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Contains($"err{i}", File.ReadAllText(paths[i]));
+        }
+    }
+
+    [Fact]
     public void CrashLog_CreatesMissingCacheDir()
     {
         var nested = Path.Combine(_dir, "a", "b");

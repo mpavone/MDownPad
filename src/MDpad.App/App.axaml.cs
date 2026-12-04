@@ -21,13 +21,15 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        RequestedThemeVariant = Services.Settings.Theme switch
-        {
-            ThemePreference.Light => ThemeVariant.Light,
-            ThemePreference.Dark => ThemeVariant.Dark,
-            _ => ThemeVariant.Default,
-        };
+        RequestedThemeVariant = ToThemeVariant(Services.Settings.Theme);
     }
+
+    public static ThemeVariant ToThemeVariant(ThemePreference theme) => theme switch
+    {
+        ThemePreference.Light => ThemeVariant.Light,
+        ThemePreference.Dark => ThemeVariant.Dark,
+        _ => ThemeVariant.Default,
+    };
 
     public override void OnFrameworkInitializationCompleted()
     {
