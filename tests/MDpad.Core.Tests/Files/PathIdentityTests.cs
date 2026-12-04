@@ -22,13 +22,41 @@ public sealed class PathIdentityTests : IDisposable
     [Fact]
     public void PathIdentity_SymlinkAndTarget_AreSame()
     {
-        if (!OperatingSystem.IsLinux()) return;
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
         var target = Path.Combine(_dir, "t.md");
         var link = Path.Combine(_dir, "l.md");
         File.WriteAllText(target, "x");
         File.CreateSymbolicLink(link, target);
 
         Assert.True(PathIdentity.AreSame(link, target));
+    }
+
+    [Fact]
+    public void PathIdentity_AncestorDirectorySymlink_IsSame()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+        var deep = Path.Combine(_dir, "a", "b", "c");
+        Directory.CreateDirectory(deep);
+        File.WriteAllText(Path.Combine(deep, "f.md"), "x");
+        var link = Path.Combine(_dir, "link");
+        Directory.CreateSymbolicLink(link, Path.Combine(_dir, "a", "b"));
+
+        Assert.True(PathIdentity.AreSame(Path.Combine(link, "c", "f.md"), Path.Combine(deep, "f.md")));
+    }
+
+    [Fact]
+    public void PathIdentity_FileLinkIntoLinkedDir_IsSame()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+        var real = Path.Combine(_dir, "real");
+        Directory.CreateDirectory(real);
+        File.WriteAllText(Path.Combine(real, "f.md"), "x");
+        var dirLink = Path.Combine(_dir, "dirlink");
+        Directory.CreateSymbolicLink(dirLink, real);
+        var fileLink = Path.Combine(_dir, "file.md");
+        File.CreateSymbolicLink(fileLink, Path.Combine("dirlink", "f.md"));
+
+        Assert.True(PathIdentity.AreSame(fileLink, Path.Combine(real, "f.md")));
     }
 
     [Fact]
@@ -41,7 +69,7 @@ public sealed class PathIdentityTests : IDisposable
     [Fact]
     public void PathIdentity_CaseInsensitiveOnWindows()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only.");
         Assert.True(PathIdentity.AreSame(@"C:\Temp\A.md", @"c:\temp\a.MD"));
     }
 }

@@ -78,9 +78,10 @@ public sealed class DocumentFileServiceTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void Save_PreservesUnixMode()
     {
-        if (OperatingSystem.IsWindows()) return;
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");
         var path = P("a.md");
         File.WriteAllText(path, "old");
         var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
@@ -93,9 +94,39 @@ public sealed class DocumentFileServiceTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Save_PrivateFile_StaysPrivate()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");
+        var path = P("a.md");
+        File.WriteAllText(path, "old");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        _service.Save(path, "new", TextEncodingInfo.Utf8NoBom);
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Save_DanglingSymlink_CreatesTargetKeepsLink()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");
+        var target = P("target.md");
+        var link = P("link.md");
+        File.CreateSymbolicLink(link, "target.md");
+
+        _service.Save(link, "new", TextEncodingInfo.Utf8NoBom);
+
+        Assert.NotNull(new FileInfo(link).LinkTarget);
+        Assert.Equal("new", File.ReadAllText(target));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void Save_ThroughSymlink_WritesTargetKeepsLink()
     {
-        if (OperatingSystem.IsWindows()) return;
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");
         var target = P("target.md");
         var link = P("link.md");
         File.WriteAllText(target, "old");
@@ -108,9 +139,11 @@ public sealed class DocumentFileServiceTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void Save_ReadOnlyDirectory_ThrowsIOExceptionOrUnauthorized()
     {
-        if (!OperatingSystem.IsLinux() || Environment.UserName == "root") return;
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+        Assert.SkipWhen(Environment.UserName == "root", "Permissions are not enforced for root.");
         var path = P("a.md");
         File.WriteAllText(path, "old");
         File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);

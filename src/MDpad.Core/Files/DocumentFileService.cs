@@ -18,8 +18,8 @@ public sealed class DocumentFileService
 {
     public LoadedFile Load(string path, TextEncodingKind? forced = null)
     {
+        var stamp = GetStamp(path) ?? throw new FileNotFoundException("File not found.", path);
         var bytes = File.ReadAllBytes(path);
-        var stamp = GetStamp(path) ?? throw new FileNotFoundException("File disappeared while loading.", path);
         var decoded = forced is { } kind ? TextCodec.Decode(bytes, kind) : TextCodec.Decode(bytes);
         return new LoadedFile(path, decoded.Text, decoded.Encoding, stamp);
     }
@@ -31,14 +31,25 @@ public sealed class DocumentFileService
             throw new UnrepresentableTextException(encoding);
         }
 
-        var info = new FileInfo(path);
-        var target = info.Exists ? info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? path : path;
-        var dir = Path.GetDirectoryName(Path.GetFullPath(target))!;
+        var target = PathIdentity.Resolve(path);
+        var dir = Path.GetDirectoryName(target)!;
         var temp = Path.Combine(dir, $".{Path.GetFileName(target)}.mdpad-{Guid.NewGuid():N}.tmp");
         try
         {
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                       4096, FileOptions.WriteThrough))
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                Options = FileOptions.WriteThrough,
+            };
+            if (!OperatingSystem.IsWindows() && File.Exists(target))
+            {
+                // Never create the temp file wider than the document it replaces.
+                options.UnixCreateMode = File.GetUnixFileMode(target);
+            }
+
+            using (var stream = new FileStream(temp, options))
             {
                 stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
