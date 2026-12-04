@@ -87,19 +87,43 @@ public sealed class ParsedDocumentTests
     public void Parse_NormalDocument_HasNoParseWarning() =>
         Assert.Null(ParsedDocument.Parse("# Hi\n\ntext").ParseWarning);
 
+    // Both 500-level inputs exceed Markdig's depth limit, so both must take the fallback path.
     private static void AssertParsesSafely(string source)
     {
         var doc = ParsedDocument.Parse(source);
         Assert.Equal(source, doc.Source);
-        if (doc.ParseWarning is not null)
-        {
-            Assert.Equal("This document is nested too deeply to render; showing its source.", doc.ParseWarning);
-            Assert.IsType<FencedCodeBlock>(Assert.Single(doc.Ast));
-            var info = Assert.Single(doc.Blocks);
-            Assert.Equal(0, info.StartLine);
-            Assert.Equal(source.Count(c => c == '\n'), info.EndLine);
-            Assert.Equal(source, PlainTextExtractor.Extract(doc));
-        }
+        Assert.Equal("This document is nested too deeply to render; showing its source.", doc.ParseWarning);
+        Assert.IsType<FencedCodeBlock>(Assert.Single(doc.Ast));
+        var info = Assert.Single(doc.Blocks);
+        Assert.Equal(0, info.StartLine);
+        Assert.Equal(source.Count(c => c == '\n'), info.EndLine);
+        Assert.Equal(source, PlainTextExtractor.Extract(doc));
+    }
+
+    [Fact]
+    public void Parse_FallbackWithBacktickRun_UsesLongerFence()
+    {
+        var source = new string('>', 500) + " deep\n`````\nafter";
+        var doc = ParsedDocument.Parse(source);
+        Assert.NotNull(doc.ParseWarning);
+        var code = Assert.IsType<FencedCodeBlock>(Assert.Single(doc.Ast));
+        Assert.Equal(source, code.Lines.ToString());
+    }
+
+    [Fact]
+    public void Blocks_UnclosedFenceInsideList_EndsOnLastLine()
+    {
+        var doc = ParsedDocument.Parse("- item\n\n  ```\n  code\n  more");
+        var info = Assert.Single(doc.Blocks);
+        Assert.Equal((0, 4), (info.StartLine, info.EndLine));
+    }
+
+    [Fact]
+    public void Blocks_UnclosedFenceInsideQuote_EndsOnLastLine()
+    {
+        var doc = ParsedDocument.Parse("> ```\n> code\n> more");
+        var info = Assert.Single(doc.Blocks);
+        Assert.Equal((0, 2), (info.StartLine, info.EndLine));
     }
 
     [Fact]

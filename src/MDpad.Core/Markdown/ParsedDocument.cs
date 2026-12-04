@@ -38,6 +38,8 @@ public sealed class ParsedDocument
         {
             ast = Markdig.Markdown.Parse(source, MarkdownPipelineFactory.Create());
         }
+        // Intentionally falls back for any ArgumentException from Markdig (its depth-limit error is one),
+        // because a parse must never crash the app.
         catch (ArgumentException)
         {
             return Fallback(source, lineStarts);
