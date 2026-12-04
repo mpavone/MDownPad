@@ -355,6 +355,16 @@ public sealed class TabsTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void MoveTabCommand_Reorders()
+    {
+        var window = WindowWithFiles("a.md", "b.md", "c.md");
+
+        window.MoveTabCommand.Execute(new TabMove(2, 0));
+
+        Assert.Equal(["c.md", "a.md", "b.md"], window.Tabs.Select(t => t.DisplayName));
+    }
+
+    [AvaloniaFact]
     public void CycleViewMode_Order()
     {
         var window = _workspace.CreateWindow();
@@ -522,6 +532,182 @@ public sealed class TabsTests : IDisposable
         Assert.Equal(["AskSaveChanges:a.md"], _dialogs.Calls);
         Assert.Same(first, Assert.Single(_workspace.Windows));
         Assert.Single(first.Tabs);
+    }
+
+    [AvaloniaFact]
+    public void OpenPaths_EmptyPath_ShowsErrorAndOpensRest()
+    {
+        var window = _workspace.CreateWindow();
+        _workspace.LastActiveWindow = window;
+        var path = Write("doc.md", "x");
+
+        _workspace.OpenPaths(["", "bad\0name.md", path]);
+
+        Assert.Equal(path, Assert.Single(window.Tabs).FilePath);
+        Assert.Equal(2, _dialogs.Errors.Count);
+        Assert.StartsWith("Could not open : ", _dialogs.Errors[0]);
+        Assert.StartsWith("Could not open bad\0name.md: ", _dialogs.Errors[1]);
+    }
+
+    [AvaloniaFact]
+    public void OpenPaths_FollowsMostRecentlyActiveWindowPerPath()
+    {
+        var first = WindowWithFiles("a.md");
+        var second = _workspace.CreateWindow();
+        _workspace.LastActiveWindow = second;
+
+        _workspace.OpenPaths([Path.Combine(_dir, "a.md"), Write("b.md", "b")]);
+
+        Assert.Equal(["a.md", "b.md"], first.Tabs.Select(t => t.DisplayName));
+        Assert.Empty(second.Tabs);
+        Assert.Same(first, _workspace.LastActiveWindow);
+    }
+
+    [AvaloniaFact]
+    public void ActiveTab_DocumentFromAnotherWindow_IsIgnored()
+    {
+        var first = WindowWithFiles("a.md");
+        var second = WindowWithFiles("b.md");
+        var active = second.ActiveTab;
+
+        second.ActiveTab = first.Tabs[0];
+
+        Assert.Same(active, second.ActiveTab);
+        Assert.Equal("MDpad — b.md", second.Title);
+    }
+
+    [AvaloniaFact]
+    public async Task CloseOthers_NotInWindow_DoesNothing()
+    {
+        var first = WindowWithFiles("a.md");
+        var second = WindowWithFiles("b.md", "c.md");
+
+        await second.CloseOthersAsync(first.Tabs[0]);
+
+        Assert.Equal(2, second.Tabs.Count);
+        Assert.Empty(_dialogs.Calls);
+    }
+
+    [AvaloniaFact]
+    public async Task CloseOthers_Cancelled_KeepsEveryTab()
+    {
+        var window = WindowWithFiles("a.md", "b.md", "c.md");
+        window.Tabs[0].Document.Insert(0, "edit ");
+        window.Tabs[2].Document.Insert(0, "edit ");
+        _dialogs.MultiSaveChoices.Enqueue(MultiSaveChoice.Cancel);
+
+        await window.CloseOthersAsync(window.Tabs[1]);
+
+        Assert.Equal(["a.md", "b.md", "c.md"], window.Tabs.Select(t => t.DisplayName));
+        Assert.Equal(["AskSaveAll:a.md,c.md"], _dialogs.Calls);
+    }
+
+    [AvaloniaFact]
+    public async Task Title_UpdatesWhenSaveAsRenames()
+    {
+        var window = _workspace.CreateWindow();
+        window.NewTab();
+        window.ActiveTab!.Document.Insert(0, "text");
+        _dialogs.SavePaths.Enqueue(Path.Combine(_dir, "named.md"));
+
+        await window.SaveAsCommand.ExecuteAsync(null);
+
+        Assert.Equal("MDpad — named.md", window.Title);
+    }
+
+    [AvaloniaFact]
+    public async Task ConfirmCloseWindow_TabDirtiedDuringDialog_IsAskedAgain()
+    {
+        var window = WindowWithFiles("a.md", "b.md", "c.md");
+        window.Tabs[0].Document.Insert(0, "edit ");
+        window.Tabs[1].Document.Insert(0, "edit ");
+        var late = window.Tabs[2];
+        _dialogs.OnCall = call =>
+        {
+            if (call.StartsWith("AskSaveAll:", StringComparison.Ordinal))
+            {
+                late.Document.Insert(0, "late ");
+            }
+        };
+        _dialogs.MultiSaveChoices.Enqueue(MultiSaveChoice.DiscardAll);
+        _dialogs.SaveChoices.Enqueue(SaveChoice.Cancel);
+
+        Assert.False(await window.ConfirmCloseWindowAsync());
+
+        Assert.Equal(["AskSaveAll:a.md,b.md", "AskSaveChanges:c.md"], _dialogs.Calls);
+        Assert.Equal(3, window.Tabs.Count);
+        Assert.True(late.IsDirty);
+        Assert.Contains(window, _workspace.Windows);
+    }
+
+    [AvaloniaFact]
+    public async Task ConfirmCloseWindow_TabAddedDuringDialog_IsAskedAbout()
+    {
+        var window = WindowWithFiles("a.md", "b.md");
+        window.Tabs[0].Document.Insert(0, "edit ");
+        window.Tabs[1].Document.Insert(0, "edit ");
+        DocumentViewModel? added = null;
+        _dialogs.OnCall = call =>
+        {
+            if (call.StartsWith("AskSaveAll:", StringComparison.Ordinal))
+            {
+                window.NewTab();
+                added = window.ActiveTab!;
+                added.Document.Insert(0, "draft");
+            }
+        };
+        _dialogs.MultiSaveChoices.Enqueue(MultiSaveChoice.DiscardAll);
+        _dialogs.SaveChoices.Enqueue(SaveChoice.Cancel);
+
+        Assert.False(await window.ConfirmCloseWindowAsync());
+
+        Assert.Equal(["AskSaveAll:a.md,b.md", $"AskSaveChanges:{added!.DisplayName}"], _dialogs.Calls);
+        Assert.Contains(added, window.Tabs);
+        Assert.True(added.IsDirty);
+    }
+
+    [AvaloniaFact]
+    public async Task ConfirmCloseWindow_SavedTabDirtiedAgain_IsAskedAgain()
+    {
+        var window = WindowWithFiles("a.md");
+        var a = window.Tabs[0];
+        a.Document.Insert(0, "edit ");
+        window.NewTab();
+        window.ActiveTab!.Document.Insert(0, "draft");
+        _dialogs.MultiSaveChoices.Enqueue(MultiSaveChoice.SaveAll);
+        _dialogs.SavePaths.Enqueue(Path.Combine(_dir, "draft.md"));
+        _dialogs.OnCall = call =>
+        {
+            if (call.StartsWith("PickSavePath:", StringComparison.Ordinal))
+            {
+                a.Document.Insert(0, "more ");
+            }
+        };
+        _dialogs.SaveChoices.Enqueue(SaveChoice.Cancel);
+
+        Assert.False(await window.ConfirmCloseWindowAsync());
+
+        Assert.Equal("AskSaveChanges:a.md", _dialogs.Calls[^1]);
+        Assert.True(a.IsDirty);
+        Assert.Equal(2, window.Tabs.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task ConfirmQuit_SaveAll_FirstSaveFails_LaterDocumentsUntouched()
+    {
+        var first = _workspace.CreateWindow();
+        first.NewTab();
+        first.ActiveTab!.Document.Insert(0, "draft");
+        var second = WindowWithFiles("a.md");
+        second.Tabs[0].Document.Insert(0, "edit ");
+        _dialogs.MultiSaveChoices.Enqueue(MultiSaveChoice.SaveAll);
+        _dialogs.SavePaths.Enqueue(null);
+
+        Assert.False(await _workspace.ConfirmQuitAsync());
+
+        Assert.Equal("a", File.ReadAllText(Path.Combine(_dir, "a.md")));
+        Assert.True(second.Tabs[0].IsDirty);
+        Assert.Equal(2, _workspace.Windows.Count);
     }
 
     private MainWindowViewModel WindowWithFiles(params string[] names)

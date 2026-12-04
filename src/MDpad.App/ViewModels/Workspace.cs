@@ -56,37 +56,15 @@ public sealed class Workspace
     }
 
     /// <summary>
-    /// Opens each path as a tab in <see cref="LastActiveWindow"/> (created if there is none). A file already
-    /// open in any window is activated there instead; a file that cannot be read is reported and skipped.
+    /// Opens each path as a tab in <see cref="LastActiveWindow"/> (created if there is none), re-read for every
+    /// path. A file already open in any window is activated there instead (that window becomes the most
+    /// recently active one); a path that cannot be opened is reported and skipped. Never throws for a bad path.
     /// </summary>
     public void OpenPaths(IReadOnlyList<string> paths)
     {
-        var target = LastActiveWindow ?? CreateWindow();
-        LastActiveWindow ??= target;
         foreach (var path in paths)
         {
-            if (FindOpen(path) is var (window, existing))
-            {
-                window.ActiveTab = existing;
-                LastActiveWindow = window;
-                ActivateWindowRequested?.Invoke(window);
-                continue;
-            }
-
-            DocumentViewModel document;
-            try
-            {
-                document = DocumentViewModel.Open(path, Services);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
-                                           or NotSupportedException)
-            {
-                Services.Dialogs.ShowError($"Could not open {path}: {ex.Message}");
-                continue;
-            }
-
-            RecentFiles.Add(Settings.RecentFiles, document.FilePath!);
-            target.AddOpenedDocument(document);
+            OpenPath(path);
         }
     }
 
@@ -96,7 +74,7 @@ public sealed class Workspace
     /// </summary>
     public async Task<bool> ConfirmQuitAsync()
     {
-        if (!await ConfirmDiscardAsync(Windows.SelectMany(w => w.Tabs).ToList()))
+        if (!await ConfirmDiscardAsync(() => Windows.SelectMany(w => w.Tabs).ToList()))
         {
             return false;
         }
@@ -110,38 +88,68 @@ public sealed class Workspace
         return true;
     }
 
-    /// <summary>
-    /// Returns true when <paramref name="documents"/> may be closed: none dirty; the single dirty one saved or
-    /// discarded; or, for several dirty ones, Discard All or Save All with every save succeeding (saving
-    /// stops at the first failure or cancellation; documents saved before it stay saved).
-    /// </summary>
-    internal async Task<bool> ConfirmDiscardAsync(IReadOnlyList<DocumentViewModel> documents)
-    {
-        var dirty = documents.Where(d => d.IsDirty).ToList();
-        switch (dirty.Count)
-        {
-            case 0:
-                return true;
-            case 1:
-                return await dirty[0].ConfirmCloseAsync();
-        }
+    internal void ReportOpenError(string path, string reason) =>
+        Services.Dialogs.ShowError($"Could not open {path}: {reason}");
 
-        switch (await Services.Dialogs.AskSaveAllAsync(dirty.Select(d => d.DisplayName).ToList()))
+    /// <summary>
+    /// Returns true when the documents returned by <paramref name="documents"/> may be closed. Dirty ones are
+    /// asked about: one with Save / Don't Save / Cancel, several with Save All / Discard All / Cancel (Save All
+    /// stops at the first failed or cancelled save; documents saved before it stay saved). The documents are
+    /// re-read after every answer, because the user can keep editing (or open tabs) in other windows while a
+    /// dialog is shown: a document that became dirty meanwhile, or dirty again after being saved, is asked
+    /// about again. Only documents the user chose to discard may be closed while dirty. The caller must close
+    /// exactly <paramref name="documents"/>() right after a true result, without awaiting in between.
+    /// </summary>
+    internal async Task<bool> ConfirmDiscardAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
+    {
+        var discarded = new HashSet<DocumentViewModel>();
+        while (true)
         {
-            case MultiSaveChoice.SaveAll:
-                foreach (var document in dirty)
+            var dirty = documents().Where(d => d.IsDirty && !discarded.Contains(d)).ToList();
+            if (dirty.Count == 0)
+            {
+                return true;
+            }
+
+            if (dirty.Count == 1)
+            {
+                switch (await Services.Dialogs.AskSaveChangesAsync(dirty[0].DisplayName))
                 {
-                    if (!await document.SaveAsync())
-                    {
+                    case SaveChoice.Save:
+                        if (!await dirty[0].SaveAsync())
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case SaveChoice.DontSave:
+                        discarded.Add(dirty[0]);
+                        break;
+                    default:
                         return false;
-                    }
                 }
 
-                return true;
-            case MultiSaveChoice.DiscardAll:
-                return true;
-            default:
-                return false;
+                continue;
+            }
+
+            switch (await Services.Dialogs.AskSaveAllAsync(dirty.Select(d => d.DisplayName).ToList()))
+            {
+                case MultiSaveChoice.SaveAll:
+                    foreach (var document in dirty)
+                    {
+                        if (!await document.SaveAsync())
+                        {
+                            return false;
+                        }
+                    }
+
+                    break;
+                case MultiSaveChoice.DiscardAll:
+                    discarded.UnionWith(dirty);
+                    break;
+                default:
+                    return false;
+            }
         }
     }
 
@@ -152,5 +160,33 @@ public sealed class Workspace
         {
             LastActiveWindow = Windows.LastOrDefault();
         }
+    }
+
+    private void OpenPath(string path)
+    {
+        var target = LastActiveWindow ?? CreateWindow();
+        LastActiveWindow = target;
+        DocumentViewModel document;
+        try
+        {
+            if (FindOpen(path) is var (window, existing))
+            {
+                window.ActiveTab = existing;
+                LastActiveWindow = window;
+                ActivateWindowRequested?.Invoke(window);
+                return;
+            }
+
+            document = DocumentViewModel.Open(path, Services);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                       or NotSupportedException)
+        {
+            ReportOpenError(path, ex.Message);
+            return;
+        }
+
+        RecentFiles.Add(Settings.RecentFiles, document.FilePath!);
+        target.AddOpenedDocument(document);
     }
 }

@@ -24,9 +24,35 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<DocumentViewModel> Tabs { get; } = [];
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title))]
-    public partial DocumentViewModel? ActiveTab { get; set; }
+    /// <summary>The selected tab; null only when the window has no tabs. A document that is not one of
+    /// <see cref="Tabs"/> is ignored.</summary>
+    public DocumentViewModel? ActiveTab
+    {
+        get;
+        set
+        {
+            if (value is not null && !Tabs.Contains(value))
+            {
+                return;
+            }
+
+            var old = field;
+            if (SetProperty(ref field, value))
+            {
+                if (old is not null)
+                {
+                    old.PropertyChanged -= OnActiveTabPropertyChanged;
+                }
+
+                if (value is not null)
+                {
+                    value.PropertyChanged += OnActiveTabPropertyChanged;
+                }
+
+                OnPropertyChanged(nameof(Title));
+            }
+        }
+    }
 
     public string Title => ActiveTab is null
         ? AppName
@@ -54,7 +80,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (!File.Exists(path))
         {
             RecentFiles.Remove(_workspace.Settings.RecentFiles, path);
-            _workspace.Services.Dialogs.ShowError($"Could not open {path}: the file no longer exists.");
+            _workspace.ReportOpenError(path, "the file no longer exists.");
             return;
         }
 
@@ -66,7 +92,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public async Task CloseTabAsync(DocumentViewModel tab)
     {
-        if (Tabs.Contains(tab) && await tab.ConfirmCloseAsync())
+        if (Tabs.Contains(tab) && await _workspace.ConfirmDiscardAsync(() => Tabs.Contains(tab) ? [tab] : []))
         {
             RemoveTab(tab);
         }
@@ -75,10 +101,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public async Task CloseOthersAsync(DocumentViewModel keep)
     {
-        var others = Tabs.Where(t => !ReferenceEquals(t, keep)).ToList();
-        if (await _workspace.ConfirmDiscardAsync(others))
+        if (!Tabs.Contains(keep))
         {
-            foreach (var tab in others)
+            return;
+        }
+
+        List<DocumentViewModel> Others() => Tabs.Where(t => !ReferenceEquals(t, keep)).ToList();
+        if (await _workspace.ConfirmDiscardAsync(Others))
+        {
+            foreach (var tab in Others())
             {
                 RemoveTab(tab);
             }
@@ -88,7 +119,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public async Task CloseAllAsync()
     {
-        if (await _workspace.ConfirmDiscardAsync(Tabs.ToList()))
+        if (await _workspace.ConfirmDiscardAsync(() => Tabs.ToList()))
         {
             RemoveAllTabs();
         }
@@ -108,6 +139,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             Tabs.Move(from, to);
         }
     }
+
+    /// <summary>Command form of <see cref="MoveTab(int, int)"/> (commands take a single parameter).</summary>
+    [RelayCommand]
+    public void MoveTab(TabMove move) => MoveTab(move.From, move.To);
 
     [RelayCommand]
     public void SetViewMode(ViewMode mode)
@@ -152,7 +187,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// </summary>
     public async Task<bool> ConfirmCloseWindowAsync()
     {
-        if (!await _workspace.ConfirmDiscardAsync(Tabs.ToList()))
+        if (!await _workspace.ConfirmDiscardAsync(() => Tabs.ToList()))
         {
             return false;
         }
@@ -182,19 +217,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         foreach (var tab in tabs)
         {
             tab.Dispose();
-        }
-    }
-
-    partial void OnActiveTabChanged(DocumentViewModel? oldValue, DocumentViewModel? newValue)
-    {
-        if (oldValue is not null)
-        {
-            oldValue.PropertyChanged -= OnActiveTabPropertyChanged;
-        }
-
-        if (newValue is not null)
-        {
-            newValue.PropertyChanged += OnActiveTabPropertyChanged;
         }
     }
 
@@ -245,3 +267,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ActiveTab = Tabs[((index + step) % Tabs.Count + Tabs.Count) % Tabs.Count];
     }
 }
+
+/// <summary>A tab reorder: the tab at index <paramref name="From"/> moves to index <paramref name="To"/>.</summary>
+public sealed record TabMove(int From, int To);

@@ -25,45 +25,49 @@ public sealed class FakeDialogService : IDialogService
 
     public List<string> Errors { get; } = [];
 
+    /// <summary>Runs on every call (with its log entry) before the answer is returned, to simulate what the
+    /// user does in other windows while a dialog is open.</summary>
+    public Action<string>? OnCall { get; set; }
+
     public Task<SaveChoice> AskSaveChangesAsync(string documentName)
     {
-        Calls.Add($"AskSaveChanges:{documentName}");
+        Record($"AskSaveChanges:{documentName}");
         return Task.FromResult(Next(SaveChoices, nameof(SaveChoices)));
     }
 
     public Task<MultiSaveChoice> AskSaveAllAsync(IReadOnlyList<string> documentNames)
     {
-        Calls.Add($"AskSaveAll:{string.Join(",", documentNames)}");
+        Record($"AskSaveAll:{string.Join(",", documentNames)}");
         return Task.FromResult(Next(MultiSaveChoices, nameof(MultiSaveChoices)));
     }
 
     public Task<IReadOnlyList<string>> PickFilesToOpenAsync()
     {
-        Calls.Add("PickFilesToOpen");
+        Record("PickFilesToOpen");
         return Task.FromResult(Next(FilesToOpen, nameof(FilesToOpen)));
     }
 
     public Task<string?> PickSavePathAsync(string suggestedName)
     {
-        Calls.Add($"PickSavePath:{suggestedName}");
+        Record($"PickSavePath:{suggestedName}");
         return Task.FromResult(Next(SavePaths, nameof(SavePaths)));
     }
 
     public Task<bool> AskSaveAsUtf8Async(string documentName, string encodingName)
     {
-        Calls.Add($"AskSaveAsUtf8:{documentName}:{encodingName}");
+        Record($"AskSaveAsUtf8:{documentName}:{encodingName}");
         return Task.FromResult(Next(SaveAsUtf8Answers, nameof(SaveAsUtf8Answers)));
     }
 
     public Task<TextEncodingKind?> PickEncodingAsync(TextEncodingKind current)
     {
-        Calls.Add($"PickEncoding:{current}");
+        Record($"PickEncoding:{current}");
         return Task.FromResult(Next(Encodings, nameof(Encodings)));
     }
 
     public void ShowError(string message)
     {
-        Calls.Add("ShowError");
+        Record("ShowError");
         Errors.Add(message);
     }
 
@@ -71,4 +75,10 @@ public sealed class FakeDialogService : IDialogService
         queue.TryDequeue(out var answer)
             ? answer
             : throw new InvalidOperationException($"No scripted answer left in {name}.");
+
+    private void Record(string call)
+    {
+        Calls.Add(call);
+        OnCall?.Invoke(call);
+    }
 }
