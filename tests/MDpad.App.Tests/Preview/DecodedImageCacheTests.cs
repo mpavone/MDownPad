@@ -127,4 +127,23 @@ public sealed class DecodedImageCacheTests : IDisposable
         Assert.DoesNotContain(bitmap!, _disposed);
         Assert.Single(_decoded, path);
     }
+
+    [AvaloniaFact]
+    public void Clear_DisposesReferencedAndUnusedBitmaps_LaterReleaseIsHarmless()
+    {
+        var shown = _cache.CreateLease();
+        var shownBitmap = shown.Acquire(Image("shown.png"));
+        var released = _cache.CreateLease();
+        var releasedBitmap = released.Acquire(Image("released.png"));
+        released.Release();
+
+        _cache.Clear();
+
+        Assert.Equal(0, _cache.Count);
+        Assert.Equal(2, _disposed.Count);
+        Assert.Contains(shownBitmap!, _disposed);
+        Assert.Contains(releasedBitmap!, _disposed);
+        shown.Release();
+        Assert.Equal(2, _disposed.Count);
+    }
 }

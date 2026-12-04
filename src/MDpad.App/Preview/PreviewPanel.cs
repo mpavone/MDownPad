@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -19,19 +20,22 @@ public sealed class PreviewPanel : UserControl
 {
     private readonly ScrollViewer _scroller;
     private readonly StackPanel _blocks;
-    private readonly DecodedImageCache _images = new();
 
     /// <summary>Parallel to <c>_blocks.Children</c>.</summary>
     private List<RenderedBlock> _rendered = [];
 
     private ParsedDocument? _document;
     private string? _documentPath;
+    private Action<LinkTarget>? _onLinkActivated;
 
     /// <summary>Above zero while the panel itself moves the scroll offset.</summary>
     private int _programmaticScroll;
 
     /// <summary>Where to put the content once the panel can be laid out (it is hidden or not yet in a window).</summary>
     private Anchor? _pendingAnchor;
+
+    /// <summary>A <see cref="ScrollToPosition"/> request waiting for the panel to be laid out; wins over the anchor.</summary>
+    private (int BlockIndex, double Fraction)? _pendingPosition;
 
     public PreviewPanel()
     {
@@ -44,7 +48,7 @@ public sealed class PreviewPanel : UserControl
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
         _scroller.ScrollChanged += OnScrollChanged;
-        _blocks.LayoutUpdated += (_, _) => RestorePendingAnchor();
+        _blocks.LayoutUpdated += (_, _) => RestorePendingScroll();
         Content = _scroller;
         Focusable = true;
         Clipboard = new ClipboardService(() => TopLevel.GetTopLevel(this));
@@ -61,15 +65,41 @@ public sealed class PreviewPanel : UserControl
 
     internal MarkdownRenderer Renderer { get; init; } = new();
 
+    /// <summary>The decoded images the rendered blocks show (replaceable for tests).</summary>
+    internal DecodedImageCache ImageCache { get; init; } = new();
+
     /// <summary>
-    /// Shows <paramref name="doc"/>. Blocks whose key (type + source hash) matches a block already shown keep their
-    /// control (matched in order); only new keys are rendered. Everything is rebuilt when the document path
-    /// changes, because relative links and images depend on it. Never throws: a block that fails to render shows
-    /// an error box.
+    /// Empties the panel and disposes every decoded image it holds. Call it when the panel is thrown away (the
+    /// owning tab closes; Tasks 19/22). The panel stays usable: the next <see cref="Update"/> renders from scratch.
+    /// </summary>
+    internal void ReleaseAll()
+    {
+        _blocks.Children.Clear();
+        foreach (var block in _rendered)
+        {
+            block.Images.Release();
+        }
+
+        _rendered = [];
+        _document = null;
+        _documentPath = null;
+        _onLinkActivated = null;
+        _pendingAnchor = null;
+        _pendingPosition = null;
+        ImageCache.Clear();
+    }
+
+    /// <summary>
+    /// Shows <paramref name="doc"/>. A block already shown keeps its control (matched in order) when both its key
+    /// (type + source hash) and its <see cref="BlockSignature"/> (what it takes from the rest of the document:
+    /// heading ids, resolved links, footnote numbers) are unchanged; every other block is rendered. Everything is
+    /// rebuilt when the document path changes (relative links and images depend on it) or the link callback
+    /// changes (rendered links hold it). Never throws: a block that fails to render shows an error box.
     /// </summary>
     public void Update(ParsedDocument doc, RenderContext ctx)
     {
-        var rebuild = _document is null || !string.Equals(_documentPath, ctx.DocumentPath, StringComparison.Ordinal);
+        var rebuild = _document is null || !string.Equals(_documentPath, ctx.DocumentPath, StringComparison.Ordinal)
+                      || !ReferenceEquals(_onLinkActivated, ctx.OnLinkActivated);
 
         var reusable = new Dictionary<string, Queue<RenderedBlock>>(StringComparer.Ordinal);
         if (!rebuild)
@@ -92,21 +122,24 @@ public sealed class PreviewPanel : UserControl
         var next = new List<RenderedBlock>(doc.Ast.Count);
         for (var i = 0; i < doc.Ast.Count; i++)
         {
-            var key = i < doc.Blocks.Count ? doc.Blocks[i].Key : null;
+            var key = i < doc.Blocks.Count ? doc.Blocks[i].Key + "\n" + BlockSignature.Compute(doc.Ast[i]) : null;
             if (key is not null && reusable.TryGetValue(key, out var queue) && queue.TryDequeue(out var reused))
             {
                 next.Add(reused);
                 continue;
             }
 
-            var images = _images.CreateLease();
+            var images = ImageCache.CreateLease();
             var slot = new Decorator { Child = Renderer.RenderBlock(doc.Ast[i], docCtx with { Images = images }) };
             next.Add(new RenderedBlock(key, slot, images));
         }
 
         var kept = next.Select(b => b.Slot).ToHashSet<Control>();
-        // An anchor still waiting for layout (the panel was hidden) stays valid while its block is kept.
-        var anchor = CaptureAnchor(kept) ?? (_pendingAnchor is { } pending && kept.Contains(pending.Control) ? pending : null);
+        // A position request still waiting for layout is kept as is. An anchor still waiting for layout (the
+        // panel was hidden) stays valid while its block is kept.
+        var anchor = _pendingPosition is not null
+            ? null
+            : CaptureAnchor(kept) ?? (_pendingAnchor is { } pending && kept.Contains(pending.Control) ? pending : null);
         ReplaceChildren(next);
 
         // Released only now, so an image shown by both an old and a new control is not decoded again.
@@ -118,9 +151,10 @@ public sealed class PreviewPanel : UserControl
         _rendered = next;
         _document = doc;
         _documentPath = ctx.DocumentPath;
+        _onLinkActivated = ctx.OnLinkActivated;
 
         _pendingAnchor = anchor;
-        RestorePendingAnchor(forceLayout: true);
+        RestorePendingScroll(forceLayout: true);
     }
 
     /// <summary>The block at the top of the viewport and how far (0–1) into it the viewport starts.</summary>
@@ -140,19 +174,21 @@ public sealed class PreviewPanel : UserControl
         return (index, fraction);
     }
 
-    /// <summary>Scrolls so the viewport starts <paramref name="fraction"/> of the way into a block. Does not raise <see cref="UserScrolled"/>.</summary>
+    /// <summary>
+    /// Scrolls so the viewport starts <paramref name="fraction"/> of the way into a block. Does not raise
+    /// <see cref="UserScrolled"/>. While the panel is hidden or not laid out yet, the request is applied as soon as
+    /// it is.
+    /// </summary>
     public void ScrollToPosition(int blockIndex, double fraction)
     {
-        var children = _blocks.Children;
-        if (children.Count == 0)
+        if (_blocks.Children.Count == 0)
         {
             return;
         }
 
-        EnsureLayout();
-        var bounds = children[Math.Clamp(blockIndex, 0, children.Count - 1)].Bounds;
         _pendingAnchor = null;
-        SetOffsetQuietly(_blocks.Margin.Top + bounds.Top + Math.Clamp(fraction, 0, 1) * bounds.Height);
+        _pendingPosition = (blockIndex, fraction);
+        RestorePendingScroll(forceLayout: true);
     }
 
     /// <summary>
@@ -171,6 +207,7 @@ public sealed class PreviewPanel : UserControl
             EnsureLayout();
             var y = target.TranslatePoint(default, _blocks)?.Y ?? block.Bounds.Top;
             _pendingAnchor = null;
+            _pendingPosition = null;
             _scroller.Offset = _scroller.Offset.WithY(_blocks.Margin.Top + y);
             return true;
         }
@@ -229,9 +266,10 @@ public sealed class PreviewPanel : UserControl
         return null;
     }
 
-    private void RestorePendingAnchor(bool forceLayout = false)
+    /// <summary>Applies a pending position request, else a pending anchor, once the panel is visible and laid out.</summary>
+    private void RestorePendingScroll(bool forceLayout = false)
     {
-        if (_pendingAnchor is not { } anchor || VisualRoot is null || !IsEffectivelyVisible)
+        if ((_pendingPosition is null && _pendingAnchor is null) || VisualRoot is null || !IsEffectivelyVisible)
         {
             return;
         }
@@ -241,13 +279,24 @@ public sealed class PreviewPanel : UserControl
             EnsureLayout();
         }
 
-        if (!_blocks.IsArrangeValid || anchor.Control.Parent != _blocks)
+        var children = _blocks.Children;
+        if (!_blocks.IsArrangeValid || children.Count == 0)
         {
             return;
         }
 
-        _pendingAnchor = null;
-        SetOffsetQuietly(_blocks.Margin.Top + anchor.Control.Bounds.Top + anchor.Offset);
+        if (_pendingPosition is { } position)
+        {
+            _pendingPosition = null;
+            _pendingAnchor = null;
+            var bounds = children[Math.Clamp(position.BlockIndex, 0, children.Count - 1)].Bounds;
+            SetOffsetQuietly(_blocks.Margin.Top + bounds.Top + Math.Clamp(position.Fraction, 0, 1) * bounds.Height);
+        }
+        else if (_pendingAnchor is { } anchor && anchor.Control.Parent == _blocks)
+        {
+            _pendingAnchor = null;
+            SetOffsetQuietly(_blocks.Margin.Top + anchor.Control.Bounds.Top + anchor.Offset);
+        }
     }
 
     private void SetOffsetQuietly(double y)
@@ -330,9 +379,11 @@ public sealed class PreviewPanel : UserControl
         {
             await Clipboard.SetTextAsync(GetPlainText());
         }
-        // Deliberately catches everything: a clipboard the platform refuses must not crash the app.
-        catch (Exception)
+        // Deliberately catches everything: a clipboard the platform refuses must not crash the app; the failure is
+        // traced for diagnosis.
+        catch (Exception e)
         {
+            Trace.TraceWarning($"MDpad: could not copy the preview text to the clipboard: {e}");
         }
     }
 
@@ -385,6 +436,7 @@ public sealed class PreviewPanel : UserControl
     /// again (a text block re-creates its text layout on every arrange, which made one edit near the top of a large
     /// document cost a second).
     /// </summary>
+    /// <param name="Key">The block's <see cref="BlockInfo.Key"/> plus its <see cref="BlockSignature"/>; null when unknown.</param>
     private sealed record RenderedBlock(string? Key, Decorator Slot, DecodedImageCache.Lease Images);
 
     /// <summary>A block and the scroll offset relative to its top.</summary>

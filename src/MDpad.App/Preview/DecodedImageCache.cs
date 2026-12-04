@@ -89,6 +89,21 @@ internal sealed class DecodedImageCache
         }
     }
 
+    /// <summary>
+    /// Disposes every cached bitmap, referenced or not, and forgets all entries. Only for when nothing shows these
+    /// bitmaps any more (the owning preview was emptied); leases taken earlier then release nothing.
+    /// </summary>
+    public void Clear()
+    {
+        foreach (var entry in _entries.Values)
+        {
+            _dispose(entry.Bitmap);
+        }
+
+        _entries.Clear();
+        _unused.Clear();
+    }
+
     private static ImageKey? KeyOf(string path)
     {
         try

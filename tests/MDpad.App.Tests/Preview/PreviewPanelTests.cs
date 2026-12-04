@@ -23,7 +23,12 @@ public sealed class PreviewPanelTests : IDisposable
 
     public void Dispose() => Directory.Delete(_docDir, recursive: true);
 
-    private RenderContext Context(string? path = null) => new(path ?? DocPath, _ => { });
+    private readonly List<LinkTarget> _activated = [];
+    private readonly Action<LinkTarget> _onLink;
+
+    public PreviewPanelTests() => _onLink = _activated.Add;
+
+    private RenderContext Context(string? path = null) => new(path ?? DocPath, _onLink);
 
     /// <summary>Paragraphs long enough to wrap over several lines in the test window.</summary>
     private static string Paragraphs(int count, int wordsEach = 40) =>
@@ -442,6 +447,241 @@ public sealed class PreviewPanelTests : IDisposable
         {
             window.Close();
         }
+    }
+
+    private static string TextOf(Control block) =>
+        string.Concat(block.GetSelfAndLogicalDescendants().OfType<TextBlock>()
+            .SelectMany(t => t.Inlines ?? [])
+            .Select(i => i is Run run ? run.Text : string.Empty));
+
+    private static List<LinkTarget> LinksOf(Control block) =>
+        block.GetSelfAndLogicalDescendants().OfType<MarkdownTextBlock>().SelectMany(t => t.Links.Select(l => l.Target)).ToList();
+
+    [AvaloniaFact]
+    public void Update_ReferenceDefinitionChanged_RerendersOnlyParagraphsThatUseIt()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse("Intro.\n\nSee [foo].\n\nOther.\n\n[foo]: http://a.example/"), Context());
+            var before = Children(panel).ToList();
+
+            panel.Update(ParsedDocument.Parse("Intro.\n\nSee [foo].\n\nOther.\n\n[foo]: http://b.example/"), Context());
+
+            var after = Children(panel).ToList();
+            Assert.Same(before[0], after[0]);
+            Assert.NotSame(before[1], after[1]);
+            Assert.Same(before[2], after[2]);
+            Assert.Equal([new LinkTarget.External(new Uri("http://b.example/"))], LinksOf(Block(panel, 1)));
+
+            panel.Update(ParsedDocument.Parse("Intro.\n\nSee [foo].\n\nOther."), Context());
+            Assert.Empty(LinksOf(Block(panel, 1)));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_EarlierFootnoteReferenceInserted_RenumbersLaterParagraph()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse("First.\n\nLater[^b].\n\n[^b]: Note b."), Context());
+            Assert.Equal("Later1.", TextOf(Block(panel, 1)));
+
+            panel.Update(ParsedDocument.Parse("First[^a].\n\nLater[^b].\n\n[^a]: Note a.\n[^b]: Note b."), Context());
+
+            Assert.Equal("First1.", TextOf(Block(panel, 0)));
+            Assert.Equal("Later2.", TextOf(Block(panel, 1)));
+            Assert.Contains(LinksOf(Block(panel, 1)), t => t == new LinkTarget.Anchor("fn:2"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_DuplicateHeadingInsertedAbove_OriginalHeadingGetsSuffixedId()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var original = "# Intro\n\n" + Paragraphs(60);
+            panel.Update(ParsedDocument.Parse(original), Context());
+
+            // "Intro!" also gets the id "intro", so the unchanged original heading becomes "intro-1".
+            panel.Update(ParsedDocument.Parse("# Intro!\n\nInserted.\n\n" + original), Context());
+
+            Assert.Equal("intro", PreviewProperties.GetAnchorId(Block(panel, 0)));
+            Assert.Equal("intro-1", PreviewProperties.GetAnchorId(Block(panel, 2)));
+            Assert.True(panel.ScrollToAnchor("intro-1"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal((2, 0.0), panel.GetTopPosition());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_LinkCallbackChanged_RebuildsEverything()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var doc = ParsedDocument.Parse("Intro.\n\nSee [x](#y).");
+            panel.Update(doc, Context());
+            var before = Children(panel).ToList();
+            var activated = new List<LinkTarget>();
+
+            panel.Update(doc, new RenderContext(DocPath, activated.Add));
+
+            Assert.All(Children(panel), c => Assert.DoesNotContain(c, before));
+            var link = Block(panel, 1).GetSelfAndLogicalDescendants().OfType<MarkdownTextBlock>().Single();
+            link.ActivateLinkAt(link.Links[0].Start);
+            Assert.Equal([new LinkTarget.Anchor("y")], activated);
+            Assert.Empty(_activated);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ReleaseAll_ClearsBlocksAndDisposesEveryBitmap()
+    {
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "images", "sample.png"), Path.Combine(_docDir, "pic.png"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "images", "sample.png"), Path.Combine(_docDir, "old.png"));
+        var disposed = new List<Avalonia.Media.Imaging.Bitmap>();
+        var panel = new PreviewPanel { ImageCache = new DecodedImageCache(ImageDecode, disposed.Add) };
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse("![old](old.png)"), Context());
+            var unused = ImageIn(Block(panel, 0)).Source;
+            panel.Update(ParsedDocument.Parse("![pic](pic.png)\n\nText."), Context());
+            var shown = ImageIn(Block(panel, 0)).Source;
+            Assert.Empty(disposed);
+
+            panel.ReleaseAll();
+
+            Assert.Empty(Children(panel));
+            Assert.Equal(0, panel.ImageCache.Count);
+            Assert.Equal(2, disposed.Count);
+            Assert.Contains(unused, disposed);
+            Assert.Contains(shown, disposed);
+            Assert.Equal(string.Empty, panel.GetPlainText());
+
+            // Still usable afterwards (rebuilds from scratch).
+            panel.Update(ParsedDocument.Parse("Again."), Context());
+            Assert.Single(Children(panel));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static Avalonia.Media.Imaging.Bitmap? ImageDecode(string path) => new(path);
+
+    [AvaloniaFact]
+    public void ScrollToPosition_WhileHidden_AppliedWhenShown()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse(Paragraphs(100)), Context());
+            Dispatcher.UIThread.RunJobs();
+            var raised = 0;
+            panel.UserScrolled += (_, _) => raised++;
+
+            panel.IsVisible = false;
+            Dispatcher.UIThread.RunJobs();
+            panel.ScrollToPosition(40, 0.25);
+            Dispatcher.UIThread.RunJobs();
+            panel.IsVisible = true;
+            Dispatcher.UIThread.RunJobs();
+
+            var (index, fraction) = panel.GetTopPosition();
+            Assert.Equal(40, index);
+            Assert.Equal(0.25, fraction, 0.05);
+            Assert.Equal(0, raised);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScrollToPosition_BeforeFirstLayout_AppliedWhenShown()
+    {
+        var panel = new PreviewPanel();
+        panel.Update(ParsedDocument.Parse(Paragraphs(100)), Context());
+        panel.ScrollToPosition(30, 0.5);
+
+        var window = Show(panel);
+        try
+        {
+            var (index, fraction) = panel.GetTopPosition();
+            Assert.Equal(30, index);
+            Assert.Equal(0.5, fraction, 0.05);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void CtrlA_ClipboardFails_IsTracedNotThrown()
+    {
+        var listener = new RecordingTraceListener();
+        Trace.Listeners.Add(listener);
+        var panel = new PreviewPanel { Clipboard = new FailingClipboard() };
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse("Some text."), Context());
+            Dispatcher.UIThread.RunJobs();
+            panel.Focus();
+
+            window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains(listener.Messages, m => m.Contains("clipboard", StringComparison.OrdinalIgnoreCase)
+                                                   && m.Contains("no clipboard here", StringComparison.Ordinal));
+        }
+        finally
+        {
+            window.Close();
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
+    private sealed class FailingClipboard : MDpad.App.Services.IClipboardService
+    {
+        public Task SetTextAsync(string text) => Task.FromException(new InvalidOperationException("no clipboard here"));
+    }
+
+    private sealed class RecordingTraceListener : TraceListener
+    {
+        public List<string> Messages { get; } = [];
+
+        public override void Write(string? message) => Messages.Add(message ?? string.Empty);
+
+        public override void WriteLine(string? message) => Messages.Add(message ?? string.Empty);
     }
 
     private static Image ImageIn(Control block) =>
