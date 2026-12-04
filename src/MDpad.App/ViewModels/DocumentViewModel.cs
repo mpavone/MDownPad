@@ -24,14 +24,22 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     private TextEncodingKind? _forcedEncoding;
     private bool _disposed;
 
+    // AvaloniaEdit's UndoStack.IsOriginalFile becomes true again after save -> undo -> new edit, so the
+    // saved text is kept and compared whenever IsOriginalFile turns true (spec: never lose edits silently).
+    private string _savedText = "";
+    private bool _wasOriginal = true;
+    private bool _differsFromSaved;
+
     private DocumentViewModel(DocumentServices services, ViewMode viewMode, string? untitledName)
     {
         _services = services;
         _untitledName = untitledName;
         ViewMode = viewMode;
         Encoding = TextEncodingInfo.Utf8NoBom;
+        LineEnding = OperatingSystem.IsWindows() ? LineEndingStyle.CrLf : LineEndingStyle.Lf;
         Document = new TextDocument();
         Document.UndoStack.PropertyChanged += OnUndoStackChanged;
+        Document.TextChanged += OnTextChanged;
     }
 
     /// <summary>Raised after the text was replaced from disk (load, reload, reopen); views should then
@@ -159,6 +167,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         Document.UndoStack.PropertyChanged -= OnUndoStackChanged;
+        Document.TextChanged -= OnTextChanged;
         _monitor?.Dispose();
         _monitor = null;
     }
@@ -201,11 +210,15 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
             _forcedEncoding = encoding.Kind;
         }
 
-        LineEnding = LineEndings.Detect(text);
+        var lineEnding = LineEndings.Detect(text);
+        if (lineEnding != LineEndingStyle.None)
+        {
+            LineEnding = lineEnding;
+        }
+
         IsMissingOnDisk = false;
         HasExternalChangePending = false;
-        Document.UndoStack.MarkAsOriginalFile();
-        UpdateDirty();
+        MarkSaved(text);
         if (pathChanged || _monitor is null)
         {
             StartMonitor(stamp);
@@ -260,14 +273,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         var (line, column) = keepCaret ? (CaretLine, CaretColumn) : (1, 1);
         Document.Text = loaded.Text;
         Document.UndoStack.ClearAll();
-        Document.UndoStack.MarkAsOriginalFile();
         Encoding = loaded.Encoding;
         LineEnding = LineEndings.Detect(loaded.Text);
         IsMissingOnDisk = false;
         HasExternalChangePending = false;
         CaretLine = Math.Clamp(line, 1, Document.LineCount);
         CaretColumn = Math.Clamp(column, 1, Document.GetLineByNumber(CaretLine).Length + 1);
-        UpdateDirty();
+        MarkSaved(loaded.Text);
         ContentReplaced?.Invoke(this, EventArgs.Empty);
     }
 
@@ -285,6 +297,14 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
             var monitor = new FileChangeMonitor(FilePath, stamp, _services.SettleDelay);
             monitor.Changed += kind => OnMonitorChanged(monitor, kind);
             _monitor = monitor;
+
+            // A change between reading the file and starting the watcher would otherwise go unnoticed.
+            var current = DocumentFileService.GetStamp(FilePath);
+            if (current != stamp)
+            {
+                monitor.Acknowledge(current);
+                OnMonitorChanged(monitor, current is null ? ExternalChangeKind.Deleted : ExternalChangeKind.Modified);
+            }
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException
                                        or NotSupportedException)
@@ -316,7 +336,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         switch (ExternalChangePolicy.Decide(kind, IsDirty))
         {
             case ExternalChangeAction.ReloadSilently:
-                ReloadFromDisk();
+                if (!TryLoadFromDisk(_forcedEncoding, "reload") && !IsMissingOnDisk)
+                {
+                    // Reading failed (e.g. the file is locked): let the user retry from the bar.
+                    HasExternalChangePending = true;
+                }
+
                 break;
             case ExternalChangeAction.AskUser:
                 IsMissingOnDisk = false;
@@ -330,5 +355,28 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
     private void OnUndoStackChanged(object? sender, PropertyChangedEventArgs e) => UpdateDirty();
 
-    private void UpdateDirty() => IsDirty = !Document.UndoStack.IsOriginalFile;
+    private void OnTextChanged(object? sender, EventArgs e) => UpdateDirty();
+
+    private void MarkSaved(string text)
+    {
+        _savedText = text;
+        Document.UndoStack.MarkAsOriginalFile();
+        _wasOriginal = true;
+        _differsFromSaved = false;
+        UpdateDirty();
+    }
+
+    private void UpdateDirty()
+    {
+        var original = Document.UndoStack.IsOriginalFile;
+        if (original && !_wasOriginal)
+        {
+            // O(n) only on the transition back to the "original" undo position.
+            _differsFromSaved = Document.TextLength != _savedText.Length
+                || !string.Equals(Document.Text, _savedText, StringComparison.Ordinal);
+        }
+
+        _wasOriginal = original;
+        IsDirty = !original || _differsFromSaved;
+    }
 }

@@ -200,16 +200,10 @@ public sealed class DocumentViewModelTests : IDisposable
     [AvaloniaFact]
     public async Task Save_IoError_ShowsErrorStaysDirty()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            Assert.Skip("Uses Unix permissions.");
-            return;
-        }
-
         // A read-only file alone is not enough: the atomic save renames over it. A read-only
         // directory prevents creating the temp file.
         var path = WriteText("doc.md", "hello");
-        File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        RestrictDirectoryOrSkip(UnixFileMode.UserRead | UnixFileMode.UserExecute);
         var vm = Open(path);
         vm.Document.Insert(5, "!");
 
@@ -235,9 +229,11 @@ public sealed class DocumentViewModelTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void EnterOnCrLfLine_InsertsCrLf()
+    public void EnterUsesCaretLineNewline()
     {
-        var vm = Open(WriteText("doc.md", "a\r\nb\nc"));
+        // AvaloniaEdit inserts the newline of the caret's line (accepted instead of the file's dominant
+        // style): existing lines are never changed and mixed files keep their local style.
+        var vm = Open(WriteText("doc.md", "a\r\nb\r\nc\nd"));
         var editor = new TextEditor { Document = vm.Document };
         var window = new Window { Content = editor };
         try
@@ -245,18 +241,76 @@ public sealed class DocumentViewModelTests : IDisposable
             window.Show();
             editor.TextArea.Focus();
 
+            editor.TextArea.Caret.Offset = vm.Document.Text.IndexOf('c') + 1; // end of "c", an LF line
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal("a\r\nb\r\nc\n\nd", vm.Document.Text);
+
             editor.TextArea.Caret.Offset = 1; // end of "a", a CRLF line
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-            Assert.Equal("a\r\n\r\nb\nc", vm.Document.Text);
-
-            editor.TextArea.Caret.Offset = vm.Document.Text.IndexOf('b') + 1; // end of "b", an LF line
-            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-            Assert.Equal("a\r\n\r\nb\n\nc", vm.Document.Text);
+            Assert.Equal("a\r\n\r\nb\r\nc\n\nd", vm.Document.Text);
         }
         finally
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task SaveThenUndoThenEdit_StaysDirty()
+    {
+        var vm = Open(WriteText("doc.md", "hello"));
+        vm.Document.Insert(5, "!");
+        Assert.True(await vm.SaveAsync());
+
+        vm.Document.UndoStack.Undo();
+        vm.Document.Insert(5, "?");
+
+        Assert.True(vm.IsDirty);
+        Assert.Equal("doc.md *", vm.HeaderText);
+    }
+
+    [AvaloniaFact]
+    public async Task SaveThenUndoThenEdit_ConfirmCloseAsks()
+    {
+        var vm = Open(WriteText("doc.md", "hello"));
+        vm.Document.Insert(5, "!");
+        Assert.True(await vm.SaveAsync());
+        vm.Document.UndoStack.Undo();
+        vm.Document.Insert(5, "?");
+        _dialogs.SaveChoices.Enqueue(SaveChoice.Cancel);
+
+        Assert.False(await vm.ConfirmCloseAsync());
+
+        Assert.Equal(["AskSaveChanges:doc.md"], _dialogs.Calls);
+    }
+
+    [AvaloniaFact]
+    public async Task SaveThenUndoThenEdit_ExternalChangeAsks()
+    {
+        var path = WriteText("doc.md", "hello");
+        var vm = Open(path, uiDispatch: true);
+        vm.Document.Insert(5, "!");
+        Assert.True(await vm.SaveAsync());
+        vm.Document.UndoStack.Undo();
+        vm.Document.Insert(5, "?");
+
+        File.WriteAllText(path, "changed on disk");
+        WaitUntil(() => vm.HasExternalChangePending);
+
+        Assert.Equal("hello?", vm.Document.Text);
+    }
+
+    [AvaloniaFact]
+    public void UndoBackToSavedText_IsClean()
+    {
+        var vm = Open(WriteText("doc.md", "hello"));
+        vm.Document.Insert(5, "!");
+        vm.Document.Insert(6, "?");
+
+        vm.Document.UndoStack.Undo();
+        vm.Document.UndoStack.Undo();
+
+        Assert.False(vm.IsDirty);
     }
 
     [AvaloniaFact]
@@ -464,6 +518,154 @@ public sealed class DocumentViewModelTests : IDisposable
         Assert.Equal(["PickEncoding:Utf8", "AskSaveChanges:doc.md"], _dialogs.Calls);
         Assert.Equal("hello!", vm.Document.Text);
         Assert.True(vm.IsDirty);
+    }
+
+    [AvaloniaFact]
+    public async Task ReloadAfterReopen_KeepsForcedEncoding()
+    {
+        var path = WriteBytes("doc.md", [0x80, (byte)'a']);
+        var vm = Open(path, uiDispatch: true);
+        _dialogs.Encodings.Enqueue(TextEncodingKind.Latin1);
+        await vm.ReopenWithEncodingAsync();
+        var replaced = 0;
+        vm.ContentReplaced += (_, _) => replaced++;
+
+        File.WriteAllBytes(path, [0x80, (byte)'b', (byte)'c']);
+        WaitUntil(() => replaced > 0);
+
+        Assert.Equal("\u0080bc", vm.Document.Text);
+        Assert.Equal(TextEncodingKind.Latin1, vm.Encoding.Kind);
+    }
+
+    [AvaloniaFact]
+    public async Task Save_ClearsPendingExternalChange()
+    {
+        var path = WriteText("doc.md", "hello");
+        var vm = Open(path, uiDispatch: true);
+        vm.Document.Insert(5, "!");
+        File.WriteAllText(path, "changed on disk");
+        WaitUntil(() => vm.HasExternalChangePending);
+
+        Assert.True(await vm.SaveAsync());
+
+        Assert.False(vm.HasExternalChangePending);
+        Assert.False(vm.IsDirty);
+        Assert.Equal("hello!", File.ReadAllText(path));
+    }
+
+    [AvaloniaFact]
+    public async Task Save_ClearsMissingOnDisk()
+    {
+        var path = WriteText("doc.md", "hello");
+        var vm = Open(path, uiDispatch: true);
+        File.Delete(path);
+        WaitUntil(() => vm.IsMissingOnDisk);
+
+        Assert.True(await vm.SaveAsync());
+
+        Assert.False(vm.IsMissingOnDisk);
+        Assert.Equal("hello", File.ReadAllText(path));
+    }
+
+    [AvaloniaFact]
+    public async Task ReopenWithEncoding_Dirty_SaveSavesThenReopens()
+    {
+        var path = WriteText("doc.md", "hello");
+        var vm = Open(path);
+        vm.Document.Insert(5, "\u00e9");
+        _dialogs.Encodings.Enqueue(TextEncodingKind.Latin1);
+        _dialogs.SaveChoices.Enqueue(SaveChoice.Save);
+
+        await vm.ReopenWithEncodingAsync();
+
+        Assert.Equal("hello\u00c3\u00a9", vm.Document.Text); // UTF-8 bytes of "é" read as Latin-1
+        Assert.Equal(TextEncodingKind.Latin1, vm.Encoding.Kind);
+        Assert.False(vm.IsDirty);
+    }
+
+    [AvaloniaFact]
+    public async Task ReopenWithEncoding_Dirty_DontSaveDiscardsEdits()
+    {
+        var path = WriteText("doc.md", "hello");
+        var vm = Open(path);
+        vm.Document.Insert(5, "!");
+        _dialogs.Encodings.Enqueue(TextEncodingKind.Latin1);
+        _dialogs.SaveChoices.Enqueue(SaveChoice.DontSave);
+
+        await vm.ReopenWithEncodingAsync();
+
+        Assert.Equal("hello", vm.Document.Text);
+        Assert.Equal("hello", File.ReadAllText(path));
+        Assert.False(vm.IsDirty);
+    }
+
+    [AvaloniaFact]
+    public async Task MonitorCannotStart_DocumentStillWorks()
+    {
+        // Without read permission on the directory the watcher cannot start, but the file can still be
+        // read and saved by name.
+        var path = WriteText("doc.md", "hello");
+        RestrictDirectoryOrSkip(UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var vm = Open(path);
+        vm.Document.Insert(5, "!");
+
+        Assert.True(await vm.SaveAsync());
+        Assert.False(vm.IsDirty);
+        Assert.Equal("hello!", File.ReadAllText(path));
+    }
+
+    [AvaloniaFact]
+    public void Dispose_StopsExternalChangeHandling()
+    {
+        var path = WriteText("doc.md", "hello");
+        var vm = Open(path, uiDispatch: true);
+        var replaced = 0;
+        vm.ContentReplaced += (_, _) => replaced++;
+
+        vm.Dispose();
+        File.WriteAllText(path, "changed on disk");
+        Pump(TimeSpan.FromMilliseconds(600));
+
+        Assert.Equal(0, replaced);
+        Assert.Equal("hello", vm.Document.Text);
+    }
+
+    [AvaloniaFact]
+    public void CreateNew_LineEndingIsPlatformDefault()
+    {
+        var vm = New();
+
+        Assert.Equal(OperatingSystem.IsWindows() ? LineEndingStyle.CrLf : LineEndingStyle.Lf, vm.LineEnding);
+    }
+
+    /// <summary>Applies a restrictive mode to the test directory; skips when it is not enforced (Windows, root).</summary>
+    private void RestrictDirectoryOrSkip(UnixFileMode mode)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Uses Unix permissions.");
+            return;
+        }
+
+        File.SetUnixFileMode(_dir, mode);
+        try
+        {
+            if (mode.HasFlag(UnixFileMode.UserWrite))
+            {
+                _ = Directory.GetFiles(_dir);
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(_dir, "probe"), "");
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return; // The restriction is enforced.
+        }
+
+        Assert.Skip("Directory permissions are not enforced for this user (root?).");
     }
 
     private static void WaitUntil(Func<bool> condition)
