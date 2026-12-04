@@ -684,6 +684,231 @@ public sealed class PreviewPanelTests : IDisposable
         public override void WriteLine(string? message) => Messages.Add(message ?? string.Empty);
     }
 
+    // ---- Progressive rendering of large documents ----
+
+    /// <summary>About 1 MB of Markdown: 3,000 paragraphs of about 330 characters.</summary>
+    private static string[] LargeParagraphs(string prefix = "Paragraph") =>
+        Enumerable.Range(0, 3000).Select(i => $"{prefix} {i}: " + string.Join(' ', Enumerable.Repeat("lorem", 52))).ToArray();
+
+    private static int RenderedCount(PreviewPanel panel) => Children(panel).Count(slot => ((Decorator)slot).Child is not null);
+
+    /// <summary>Pumps the dispatcher until the panel has rendered every block (no sleeping: the work is queued).</summary>
+    private static void CompleteRender(PreviewPanel panel)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!panel.IsRenderComplete)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), "Progressive rendering did not complete.");
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    /// <summary>The first words of every block's text, in child order.</summary>
+    private static List<string> BlockPrefixes(PreviewPanel panel) =>
+        Children(panel).Select(slot => TextOf(((Decorator)slot).Child!).Split(':')[0]).ToList();
+
+    [AvaloniaFact]
+    public void Update_LargeDocument_FirstRenderReturnsQuicklyAndCompletesProgressively()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var paragraphs = LargeParagraphs();
+            var doc = ParsedDocument.Parse(string.Join("\n\n", paragraphs));
+            Assert.InRange(doc.Source.Length, 950_000, 1_100_000);
+            var raised = 0;
+            panel.UserScrolled += (_, _) => raised++;
+
+            var stopwatch = Stopwatch.StartNew();
+            panel.Update(doc, Context());
+            panel.UpdateLayout();
+            stopwatch.Stop();
+
+            Assert.True(stopwatch.ElapsedMilliseconds < 500, $"First render took {stopwatch.ElapsedMilliseconds} ms");
+            Assert.False(panel.IsRenderComplete);
+            Assert.Equal(3000, Children(panel).Count);
+            Assert.InRange(RenderedCount(panel), 1, 300);
+            var viewport = Scroller(panel).Viewport.Height;
+            Assert.All(Children(panel).Where(slot => ViewportY(slot, panel) < viewport),
+                slot => Assert.NotNull(((Decorator)slot).Child));
+
+            CompleteRender(panel);
+
+            Assert.Equal(paragraphs.Select((_, i) => $"Paragraph {i}"), BlockPrefixes(panel));
+            Assert.Equal((0, 0.0), panel.GetTopPosition());
+            Assert.Equal(0, raised);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_DuringProgressiveRender_SupersedesOldWork()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", LargeParagraphs())), Context());
+            Assert.False(panel.IsRenderComplete);
+
+            var other = LargeParagraphs("Other").Take(2000).ToArray();
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", other)), Context());
+            CompleteRender(panel);
+
+            Assert.Equal(other.Select((_, i) => $"Other {i}"), BlockPrefixes(panel));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScrollToAnchor_TargetNotYetRendered_StillScrollsToIt()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var paragraphs = LargeParagraphs().ToList();
+            paragraphs.Insert(2500, "## Far Target");
+            paragraphs.Insert(2800, "A late claim[^n].");
+            paragraphs.Add("[^n]: The note.");
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", paragraphs)), Context());
+            Assert.Null(((Decorator)Children(panel)[2500]).Child);
+
+            Assert.True(panel.ScrollToAnchor("far-target"));
+            Assert.Equal((2500, 0.0), panel.GetTopPosition());
+            Assert.Equal("far-target", PreviewProperties.GetAnchorId(Block(panel, 2500)));
+
+            CompleteRender(panel);
+            Assert.Equal((2500, 0.0), panel.GetTopPosition());
+
+            Assert.True(panel.ScrollToAnchor("fnref:1"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2800, panel.GetTopPosition().BlockIndex);
+            Assert.False(panel.ScrollToAnchor("no-such-anchor"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ScrollToPosition_TargetNotYetRendered_IsExactAndStaysPut()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", LargeParagraphs())), Context());
+            var raised = 0;
+            panel.UserScrolled += (_, _) => raised++;
+
+            panel.ScrollToPosition(2000, 0.5);
+            var (index, fraction) = panel.GetTopPosition();
+            Assert.Equal(2000, index);
+            Assert.Equal(0.5, fraction, 0.05);
+            Assert.NotNull(((Decorator)Children(panel)[2000]).Child);
+
+            CompleteRender(panel);
+            (index, fraction) = panel.GetTopPosition();
+            Assert.Equal(2000, index);
+            Assert.Equal(0.5, fraction, 0.05);
+            Assert.Equal(0, raised);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ReleaseAll_DuringProgressiveRender_StopsWork()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", LargeParagraphs())), Context());
+            Assert.False(panel.IsRenderComplete);
+
+            panel.ReleaseAll();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(panel.IsRenderComplete);
+            Assert.Empty(Children(panel));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Update_WhileHidden_DefersProgressiveWorkUntilShown()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.IsVisible = false;
+            Dispatcher.UIThread.RunJobs();
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", LargeParagraphs())), Context());
+            Dispatcher.UIThread.RunJobs();
+
+            // Nothing is built for a panel nobody sees (it would all be laid out at once when shown).
+            Assert.Equal(0, RenderedCount(panel));
+
+            panel.IsVisible = true;
+            panel.UpdateLayout();
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Normal);
+            var viewport = Scroller(panel).Viewport.Height;
+            Assert.All(Children(panel).Where(slot => ViewportY(slot, panel) < viewport),
+                slot => Assert.NotNull(((Decorator)slot).Child));
+
+            CompleteRender(panel);
+            Assert.Equal(3000, RenderedCount(panel));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void UserScroll_IntoUnrenderedRegion_RendersIt()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            panel.Update(ParsedDocument.Parse(string.Join("\n\n", LargeParagraphs())), Context());
+            var scroller = Scroller(panel);
+
+            scroller.Offset = scroller.Offset.WithY(scroller.Extent.Height / 2);
+            panel.UpdateLayout();
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Normal);
+
+            var viewport = scroller.Viewport.Height;
+            var visible = Children(panel)
+                .Where(slot => ViewportY(slot, panel) is var y && y < viewport && y + slot.Bounds.Height > 0)
+                .ToList();
+            Assert.NotEmpty(visible);
+            Assert.All(visible, slot => Assert.NotNull(((Decorator)slot).Child));
+            Assert.False(panel.IsRenderComplete);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static Image ImageIn(Control block) =>
         block.GetSelfAndLogicalDescendants().OfType<TextBlock>()
             .SelectMany(t => t.Inlines ?? [])

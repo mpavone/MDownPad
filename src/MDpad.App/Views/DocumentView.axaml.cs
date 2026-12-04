@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using AvaloniaEdit;
+using AvaloniaEdit.Document;
 using MDpad.App.Editor;
 using MDpad.App.Preview;
 using MDpad.App.Services;
@@ -35,6 +36,10 @@ public partial class DocumentView : UserControl
     /// <summary>The local file the link notice offers to reveal.</summary>
     private string? _noticePath;
 
+    /// <summary>True when <see cref="DocumentViewModel.Parsed"/> changed while the preview was hidden (Edit mode);
+    /// the preview catches up when it is shown again.</summary>
+    private bool _previewStale;
+
     public DocumentView()
     {
         InitializeComponent();
@@ -45,6 +50,8 @@ public partial class DocumentView : UserControl
 
         Editor.TextArea.Caret.PositionChanged += OnCaretPositionChanged;
         Splitter.DragCompleted += OnSplitterDragCompleted;
+        PanesGrid.SizeChanged += (_, _) => ApplyMinimumPaneWidths();
+        Preview.RenderCompleted += (_, _) => ScrollToPendingAnchor();
         ReloadButton.Click += (_, _) => _vm?.ReloadFromDisk();
         KeepMineButton.Click += (_, _) => _vm?.KeepMine();
         RevealButton.Click += (_, _) => RevealNoticePath();
@@ -97,7 +104,7 @@ public partial class DocumentView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         _attached = true;
-        Follow(DataContext as DocumentViewModel);
+        FollowDataContext();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -112,8 +119,29 @@ public partial class DocumentView : UserControl
         base.OnDataContextChanged(e);
         if (_attached)
         {
-            Follow(DataContext as DocumentViewModel);
+            FollowDataContext();
         }
+    }
+
+    private void FollowDataContext()
+    {
+        var vm = DataContext as DocumentViewModel;
+        Follow(vm);
+        if (vm is null)
+        {
+            DetachEditor();
+        }
+    }
+
+    /// <summary>Without a document, the editor shows an empty read-only text, so typing changes nothing.</summary>
+    private void DetachEditor()
+    {
+        if (Editor.Document.TextLength > 0 || !Editor.IsReadOnly)
+        {
+            Editor.Document = new TextDocument();
+        }
+
+        Editor.IsReadOnly = true;
     }
 
     private void Follow(DocumentViewModel? vm)
@@ -128,6 +156,7 @@ public partial class DocumentView : UserControl
             _vm.PropertyChanged -= OnViewModelPropertyChanged;
             _vm.ContentReplaced -= OnContentReplaced;
             _vm = null;
+            _previewStale = false;
             Preview.ReleaseAll();
             HideLinkNotice();
         }
@@ -144,6 +173,7 @@ public partial class DocumentView : UserControl
             MoveCaretTo(vm);
         }
 
+        Editor.IsReadOnly = false;
         _vm = vm;
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.ContentReplaced += OnContentReplaced;
@@ -191,6 +221,10 @@ public partial class DocumentView : UserControl
         _vm.CaretColumn = caret.Column;
     }
 
+    /// <summary>
+    /// Shows the latest <see cref="DocumentViewModel.Parsed"/>. Skipped while the preview is hidden (Edit mode):
+    /// rendering a large document nobody sees would only cost time; it catches up when the preview is shown.
+    /// </summary>
     private void UpdatePreview()
     {
         if (_vm?.Parsed is not { } parsed)
@@ -198,18 +232,28 @@ public partial class DocumentView : UserControl
             return;
         }
 
+        if (_vm.ViewMode == ViewMode.Edit)
+        {
+            _previewStale = true;
+            return;
+        }
+
+        _previewStale = false;
         Preview.Update(parsed, new RenderContext(_vm.FilePath, _linkHandler));
         ScrollToPendingAnchor();
     }
 
-    /// <summary>While the view follows a document, the preview shows its latest <see cref="DocumentViewModel.Parsed"/>,
-    /// so a pending anchor can be applied as soon as there is one.</summary>
+    /// <summary>
+    /// Scrolls to the document's pending anchor and clears it, but only once the scroll really happened: the
+    /// preview is shown, up to date, and has the anchor. Otherwise it is retried when the view mode changes, the
+    /// preview is updated or finishes rendering.
+    /// </summary>
     private void ScrollToPendingAnchor()
     {
-        if (_vm is { PendingAnchor: { } id, Parsed: not null })
+        if (_vm is { PendingAnchor: { } id, Parsed: not null } vm && !_previewStale && vm.ViewMode != ViewMode.Edit
+            && Preview.IsEffectivelyVisible && Preview.ScrollToAnchor(id))
         {
-            _vm.PendingAnchor = null;
-            Preview.ScrollToAnchor(id);
+            vm.PendingAnchor = null;
         }
     }
 
@@ -239,10 +283,36 @@ public partial class DocumentView : UserControl
         Editor.IsVisible = mode != ViewMode.Preview;
         Splitter.IsVisible = mode == ViewMode.Split;
         Preview.IsVisible = mode != ViewMode.Edit;
+        ApplyMinimumPaneWidths();
+
+        if (_previewStale && mode != ViewMode.Edit)
+        {
+            UpdatePreview();
+        }
+        else
+        {
+            ScrollToPendingAnchor();
+        }
+    }
+
+    /// <summary>
+    /// In Split mode neither pane can be dragged below <see cref="MinSplitterRatio"/> of the width, so the ratio
+    /// shown always matches the clamped ratio stored when the drag ends.
+    /// </summary>
+    private void ApplyMinimumPaneWidths()
+    {
+        var columns = PanesGrid.ColumnDefinitions;
+        var split = _vm?.ViewMode == ViewMode.Split;
+        // The splitter's fixed Width, not its Bounds: those are still empty the first time Split mode is applied.
+        var minimum = split ? MinSplitterRatio * Math.Max(0, PanesGrid.Bounds.Width - Splitter.Width) : 0;
+        columns[0].MinWidth = minimum;
+        columns[2].MinWidth = minimum;
     }
 
     private void OnSplitterDragCompleted(object? sender, VectorEventArgs e)
     {
+        // The splitter has just set the new column widths; the actual widths follow only at the next layout pass.
+        PanesGrid.UpdateLayout();
         var editorWidth = PanesGrid.ColumnDefinitions[0].ActualWidth;
         var total = editorWidth + PanesGrid.ColumnDefinitions[2].ActualWidth;
         if (total > 0)

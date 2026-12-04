@@ -1,3 +1,4 @@
+using Avalonia;
 using System.Diagnostics;
 using System.Text;
 using Avalonia.Controls;
@@ -484,6 +485,110 @@ public sealed class DocumentViewTests : IDisposable
         Assert.True(Scroller(otherView).Offset.Y > 100);
     }
 
+    // ---- Task 19b: edit-mode preview, pending anchors, detached editor, splitter ----
+
+    [AvaloniaFact]
+    public void EditMode_DoesNotUpdatePreview_UntilShown()
+    {
+        var (view, vm) = ShowNew("# One");
+        vm.ViewMode = ViewMode.Preview;
+        WaitUntil(() => Headings(view, 1).SequenceEqual(["One"]));
+
+        vm.ViewMode = ViewMode.Edit;
+        Dispatcher.UIThread.RunJobs();
+        vm.Document.Text = "# Two";
+        WaitUntil(() => vm.Parsed?.Source == "# Two");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["One"], Headings(view, 1));
+
+        vm.ViewMode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Two"], Headings(view, 1));
+    }
+
+    [AvaloniaFact]
+    public void PendingAnchor_InEditMode_AppliedWhenPreviewShown()
+    {
+        var (view, vm) = ShowNew(LongDocument("End"));
+        WaitUntil(() => vm.Parsed is not null);
+        Assert.Equal(ViewMode.Edit, vm.ViewMode);
+
+        vm.PendingAnchor = "end";
+        Pump(TimeSpan.FromMilliseconds(100));
+        Assert.Equal("end", vm.PendingAnchor);
+
+        vm.ViewMode = ViewMode.Preview;
+        WaitUntil(() => vm.PendingAnchor is null);
+        Dispatcher.UIThread.RunJobs(); // the scroll survives the next layout pass
+        Assert.True(Scroller(view).Offset.Y > 100);
+    }
+
+    [AvaloniaFact]
+    public void PendingAnchor_Unknown_StaysPending()
+    {
+        var (_, vm) = ShowNew(LongDocument("End"));
+        vm.ViewMode = ViewMode.Preview;
+        WaitUntil(() => vm.Parsed is not null);
+
+        vm.PendingAnchor = "not-there";
+        Pump(TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal("not-there", vm.PendingAnchor);
+    }
+
+    [AvaloniaFact]
+    public void NullDataContext_DetachesEditor()
+    {
+        var (view, vm) = ShowNew("text");
+        Assert.Same(vm.Document, view.Editor.Document);
+
+        view.DataContext = null;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.NotSame(vm.Document, view.Editor.Document);
+        Assert.True(view.Editor.IsReadOnly);
+        Assert.Equal(string.Empty, view.Editor.Document.Text);
+
+        view.DataContext = vm;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(vm.Document, view.Editor.Document);
+        Assert.False(view.Editor.IsReadOnly);
+    }
+
+    [AvaloniaFact]
+    public void SplitterDrag_ResizesOnCompletionAndStoresTheShownRatio()
+    {
+        _settings.SplitterRatio = 0.5;
+        var (view, vm) = ShowNew("text");
+        vm.ViewMode = ViewMode.Split;
+        Dispatcher.UIThread.RunJobs();
+        var window = (Window)TopLevel.GetTopLevel(view)!;
+        var start = view.Splitter.TranslatePoint(new Avalonia.Point(2, 50), window)!.Value;
+        var editorWidth = view.Editor.Bounds.Width;
+
+        window.MouseDown(start, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(start.WithX(start.X - 200));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(editorWidth, view.Editor.Bounds.Width, 0.5); // only the drag preview moves meanwhile
+        window.MouseUp(start.WithX(start.X - 200), Avalonia.Input.MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        var shown = view.Editor.Bounds.Width / (view.Editor.Bounds.Width + view.Preview.Bounds.Width);
+        Assert.InRange(view.Editor.Bounds.Width, editorWidth - 205, editorWidth - 195);
+        Assert.Equal(shown, _settings.SplitterRatio, 0.01);
+
+        // Dragged past the minimum: the shown and the stored ratio both stop at 0.1.
+        start = view.Splitter.TranslatePoint(new Avalonia.Point(2, 50), window)!.Value;
+        window.MouseDown(start, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(start.WithX(1));
+        window.MouseUp(start.WithX(1), Avalonia.Input.MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        shown = view.Editor.Bounds.Width / (view.Editor.Bounds.Width + view.Preview.Bounds.Width);
+        Assert.Equal(0.1, shown, 0.01);
+        Assert.Equal(0.1, _settings.SplitterRatio, 0.01);
+    }
+
     // ---- helpers ----
 
     private static string LongDocument(string lastHeading) =>
@@ -543,7 +648,7 @@ public sealed class DocumentViewTests : IDisposable
 
     private static List<Control> Blocks(DocumentView view) =>
         view.Preview.GetLogicalDescendants().OfType<StackPanel>().First(p => p.Classes.Contains("md-preview-blocks"))
-            .Children.Select(slot => ((Decorator)slot).Child!).ToList();
+            .Children.Select(slot => ((Decorator)slot).Child).OfType<Control>().ToList();
 
     private static ScrollViewer Scroller(DocumentView view) =>
         view.Preview.GetVisualDescendants().OfType<ScrollViewer>().First();

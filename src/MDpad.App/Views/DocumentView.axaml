@@ -53,7 +53,9 @@
     <!-- Column widths and visibility follow the view mode (code-behind). -->
     <Grid x:Name="PanesGrid" ColumnDefinitions="*,Auto,*">
       <ae:TextEditor x:Name="Editor" Grid.Column="0" />
-      <GridSplitter x:Name="Splitter" Grid.Column="1" Width="5" ResizeDirection="Columns" />
+      <!-- ShowsPreview: the panes are resized once, when the drag ends (re-laying out a large preview on every
+           mouse move would stall the drag). -->
+      <GridSplitter x:Name="Splitter" Grid.Column="1" Width="5" ResizeDirection="Columns" ShowsPreview="True" />
       <preview:PreviewPanel x:Name="Preview" Grid.Column="2" />
     </Grid>
   </DockPanel>

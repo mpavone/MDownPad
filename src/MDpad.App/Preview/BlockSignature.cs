@@ -20,36 +20,54 @@ internal static class BlockSignature
     public static string Compute(Block block)
     {
         var builder = new StringBuilder();
-        AppendBlock(builder, block);
+        Visit(block, item =>
+        {
+            Append(builder, item);
+            return false;
+        });
         return builder.ToString();
     }
 
-    private static void AppendBlock(StringBuilder builder, Block block)
+    /// <summary>
+    /// Visits <paramref name="block"/>, its descendant blocks and their inlines in document order, stopping as soon
+    /// as <paramref name="visit"/> returns true. Returns whether it stopped early.
+    /// </summary>
+    public static bool Visit(Block block, Func<MarkdownObject, bool> visit)
     {
-        Append(builder, block);
+        if (visit(block))
+        {
+            return true;
+        }
+
         if (block is ContainerBlock container)
         {
             foreach (var child in container)
             {
-                AppendBlock(builder, child);
+                if (Visit(child, visit))
+                {
+                    return true;
+                }
             }
         }
         else if (block is LeafBlock { Inline: { } inlines })
         {
-            AppendInlines(builder, inlines);
+            return VisitInlines(inlines, visit);
         }
+
+        return false;
     }
 
-    private static void AppendInlines(StringBuilder builder, ContainerInline container)
+    private static bool VisitInlines(ContainerInline container, Func<MarkdownObject, bool> visit)
     {
         for (var inline = container.FirstChild; inline is not null; inline = inline.NextSibling)
         {
-            Append(builder, inline);
-            if (inline is ContainerInline child)
+            if (visit(inline) || (inline is ContainerInline child && VisitInlines(child, visit)))
             {
-                AppendInlines(builder, child);
+                return true;
             }
         }
+
+        return false;
     }
 
     private static void Append(StringBuilder builder, MarkdownObject item)
