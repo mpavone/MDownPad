@@ -1,0 +1,334 @@
+using System.ComponentModel;
+using AvaloniaEdit.Document;
+using CommunityToolkit.Mvvm.ComponentModel;
+using MDpad.App.Services;
+using MDpad.Core.Files;
+using MDpad.Core.Settings;
+using MDpad.Core.Text;
+
+namespace MDpad.App.ViewModels;
+
+/// <summary>
+/// The state of one open document (one tab): its text, file, encoding, dirty flag and reactions to
+/// changes made on disk by other programs. Must be used on the UI thread.
+/// </summary>
+public sealed partial class DocumentViewModel : ObservableObject, IDisposable
+{
+    private static int s_untitledCounter;
+
+    private readonly DocumentServices _services;
+    private readonly string? _untitledName;
+    private FileChangeMonitor? _monitor;
+
+    // The encoding the user chose via Reopen with Encoding; reloads keep honouring it.
+    private TextEncodingKind? _forcedEncoding;
+    private bool _disposed;
+
+    private DocumentViewModel(DocumentServices services, ViewMode viewMode, string? untitledName)
+    {
+        _services = services;
+        _untitledName = untitledName;
+        ViewMode = viewMode;
+        Encoding = TextEncodingInfo.Utf8NoBom;
+        Document = new TextDocument();
+        Document.UndoStack.PropertyChanged += OnUndoStackChanged;
+    }
+
+    /// <summary>Raised after the text was replaced from disk (load, reload, reopen); views should then
+    /// move the caret to <see cref="CaretLine"/>/<see cref="CaretColumn"/> and reset their scroll position.</summary>
+    public event EventHandler? ContentReplaced;
+
+    public TextDocument Document { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(HeaderText))]
+    public partial string? FilePath { get; private set; }
+
+    public string DisplayName => FilePath is null ? _untitledName! : Path.GetFileName(FilePath);
+
+    public string HeaderText => DisplayName + (IsDirty ? " *" : "");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HeaderText))]
+    public partial bool IsDirty { get; private set; }
+
+    [ObservableProperty]
+    public partial ViewMode ViewMode { get; set; }
+
+    [ObservableProperty]
+    public partial TextEncodingInfo Encoding { get; private set; }
+
+    [ObservableProperty]
+    public partial LineEndingStyle LineEnding { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsMissingOnDisk { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasExternalChangePending { get; private set; }
+
+    /// <summary>1-based caret line, kept up to date by the view.</summary>
+    [ObservableProperty]
+    public partial int CaretLine { get; set; } = 1;
+
+    /// <summary>1-based caret column, kept up to date by the view.</summary>
+    [ObservableProperty]
+    public partial int CaretColumn { get; set; } = 1;
+
+    public static DocumentViewModel CreateNew(DocumentServices services) =>
+        new(services, ViewMode.Edit, $"Untitled-{Interlocked.Increment(ref s_untitledCounter)}");
+
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file cannot be read.</exception>
+    public static DocumentViewModel Open(string path, DocumentServices services)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var loaded = services.Files.Load(fullPath);
+        var vm = new DocumentViewModel(services, ViewMode.Preview, untitledName: null) { FilePath = fullPath };
+        vm.ApplyLoaded(loaded, keepCaret: false);
+        vm.StartMonitor(loaded.Stamp);
+        return vm;
+    }
+
+    /// <summary>Saves to the current file, asking for a path first if the document was never saved.</summary>
+    public Task<bool> SaveAsync() => FilePath is null ? SaveAsAsync() : SaveToAsync(FilePath);
+
+    public async Task<bool> SaveAsAsync()
+    {
+        var suggested = FilePath is null ? DisplayName + ".md" : DisplayName;
+        var path = await _services.Dialogs.PickSavePathAsync(suggested);
+        return path is not null && await SaveToAsync(Path.GetFullPath(path));
+    }
+
+    /// <summary>Returns true when the document may be closed (clean, saved, or changes discarded).</summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (!IsDirty)
+        {
+            return true;
+        }
+
+        return await _services.Dialogs.AskSaveChangesAsync(DisplayName) switch
+        {
+            SaveChoice.Save => await SaveAsync(),
+            SaveChoice.DontSave => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>Replaces the text with the file's content on disk, discarding unsaved edits.</summary>
+    public void ReloadFromDisk() => TryLoadFromDisk(_forcedEncoding, "reload");
+
+    /// <summary>Dismisses a pending external change and keeps the edited text.</summary>
+    public void KeepMine() => HasExternalChangePending = false;
+
+    public async Task ReopenWithEncodingAsync()
+    {
+        if (FilePath is null)
+        {
+            return;
+        }
+
+        var kind = await _services.Dialogs.PickEncodingAsync(Encoding.Kind);
+        if (kind is null)
+        {
+            return;
+        }
+
+        if (IsDirty)
+        {
+            var choice = await _services.Dialogs.AskSaveChangesAsync(DisplayName);
+            if (choice == SaveChoice.Cancel || (choice == SaveChoice.Save && !await SaveAsync()))
+            {
+                return;
+            }
+        }
+
+        if (TryLoadFromDisk(kind, "reopen"))
+        {
+            _forcedEncoding = kind;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Document.UndoStack.PropertyChanged -= OnUndoStackChanged;
+        _monitor?.Dispose();
+        _monitor = null;
+    }
+
+    private async Task<bool> SaveToAsync(string path)
+    {
+        var encoding = Encoding;
+        var text = Document.Text;
+        FileStamp stamp;
+        try
+        {
+            try
+            {
+                stamp = _services.Files.Save(path, text, encoding);
+            }
+            catch (UnrepresentableTextException)
+            {
+                // Never replace characters silently (spec §5.4): offer UTF-8 instead.
+                if (!await _services.Dialogs.AskSaveAsUtf8Async(DisplayName, encoding.DisplayName))
+                {
+                    return false;
+                }
+
+                encoding = TextEncodingInfo.Utf8NoBom;
+                text = Document.Text;
+                stamp = _services.Files.Save(path, text, encoding);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _services.Dialogs.ShowError($"Could not save {path}: {ex.Message}");
+            return false;
+        }
+
+        var pathChanged = !string.Equals(path, FilePath, StringComparison.Ordinal);
+        FilePath = path;
+        Encoding = encoding;
+        if (_forcedEncoding is not null)
+        {
+            _forcedEncoding = encoding.Kind;
+        }
+
+        LineEnding = LineEndings.Detect(text);
+        IsMissingOnDisk = false;
+        HasExternalChangePending = false;
+        Document.UndoStack.MarkAsOriginalFile();
+        UpdateDirty();
+        if (pathChanged || _monitor is null)
+        {
+            StartMonitor(stamp);
+        }
+        else
+        {
+            _monitor.Acknowledge(stamp);
+        }
+
+        return true;
+    }
+
+    private bool TryLoadFromDisk(TextEncodingKind? forced, string verb)
+    {
+        if (FilePath is null)
+        {
+            return false;
+        }
+
+        LoadedFile loaded;
+        try
+        {
+            loaded = _services.Files.Load(FilePath, forced);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            IsMissingOnDisk = true;
+            HasExternalChangePending = false;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _services.Dialogs.ShowError($"Could not {verb} {FilePath}: {ex.Message}");
+            return false;
+        }
+
+        ApplyLoaded(loaded, keepCaret: true);
+        if (_monitor is null)
+        {
+            StartMonitor(loaded.Stamp);
+        }
+        else
+        {
+            _monitor.Acknowledge(loaded.Stamp);
+        }
+
+        return true;
+    }
+
+    private void ApplyLoaded(LoadedFile loaded, bool keepCaret)
+    {
+        var (line, column) = keepCaret ? (CaretLine, CaretColumn) : (1, 1);
+        Document.Text = loaded.Text;
+        Document.UndoStack.ClearAll();
+        Document.UndoStack.MarkAsOriginalFile();
+        Encoding = loaded.Encoding;
+        LineEnding = LineEndings.Detect(loaded.Text);
+        IsMissingOnDisk = false;
+        HasExternalChangePending = false;
+        CaretLine = Math.Clamp(line, 1, Document.LineCount);
+        CaretColumn = Math.Clamp(column, 1, Document.GetLineByNumber(CaretLine).Length + 1);
+        UpdateDirty();
+        ContentReplaced?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void StartMonitor(FileStamp? stamp)
+    {
+        _monitor?.Dispose();
+        _monitor = null;
+        if (_disposed || FilePath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var monitor = new FileChangeMonitor(FilePath, stamp, _services.SettleDelay);
+            monitor.Changed += kind => OnMonitorChanged(monitor, kind);
+            _monitor = monitor;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException
+                                       or NotSupportedException)
+        {
+            // Watching is best effort (e.g. inotify limits reached): continue without external-change detection.
+        }
+    }
+
+    // Runs on a pool thread while the monitor holds its lock: only queue the work, never block or throw.
+    private void OnMonitorChanged(FileChangeMonitor source, ExternalChangeKind kind)
+    {
+        try
+        {
+            _services.Dispatch(() => HandleExternalChange(source, kind));
+        }
+        catch
+        {
+            // Nothing sensible can be done on the monitor's thread; the change is dropped.
+        }
+    }
+
+    private void HandleExternalChange(FileChangeMonitor source, ExternalChangeKind kind)
+    {
+        if (_disposed || !ReferenceEquals(source, _monitor))
+        {
+            return;
+        }
+
+        switch (ExternalChangePolicy.Decide(kind, IsDirty))
+        {
+            case ExternalChangeAction.ReloadSilently:
+                ReloadFromDisk();
+                break;
+            case ExternalChangeAction.AskUser:
+                IsMissingOnDisk = false;
+                HasExternalChangePending = true;
+                break;
+            case ExternalChangeAction.MarkMissing:
+                IsMissingOnDisk = true;
+                break;
+        }
+    }
+
+    private void OnUndoStackChanged(object? sender, PropertyChangedEventArgs e) => UpdateDirty();
+
+    private void UpdateDirty() => IsDirty = !Document.UndoStack.IsOriginalFile;
+}
