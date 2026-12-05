@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using MDpad.App.ViewModels;
 using MDpad.App.Views;
 using MDpad.App.Views.Dialogs;
+using MDpad.Core.Ipc;
 using MDpad.Core.Settings;
 
 namespace MDpad.App;
@@ -60,8 +61,13 @@ public partial class App : Application
                     view.Show();
                 }
             };
-            // A change queued just before the last window closed is still written.
-            desktop.Exit += (_, _) => services.FlushSettings();
+            // A change queued just before the last window closed is still written; later launches are no longer
+            // acknowledged once the UI is going away.
+            desktop.Exit += (_, _) =>
+            {
+                services.FlushSettings();
+                StopInstanceServer();
+            };
 
             var first = workspace.CreateWindow();
             workspace.LastActiveWindow = first;
@@ -85,7 +91,7 @@ public partial class App : Application
             var crash = new CrashReporter(
                 services.Paths.CacheDir,
                 workspace,
-                logPath => new CrashDialog(logPath).AskAsync(services.DialogOwner()),
+                (logPath, unsaved) => new CrashDialog(logPath, unsaved).AskAsync(services.DialogOwner()),
                 code => ExitAfterCrash(services, code));
             Dispatcher.UIThread.UnhandledException += (_, e) =>
             {
@@ -101,14 +107,26 @@ public partial class App : Application
     /// running without the single-instance channel, e.g. in tests).</summary>
     internal static ForwardedPaths? Forwarded { get; set; }
 
-    /// <summary>Ends the process after the crash dialog. The windows were already dropped from the workspace (or
-    /// the dialog failed), and the UI may be in a broken state, so the process exits right away instead of going
-    /// through the normal window-closing path; settings are still written.</summary>
+    /// <summary>The single-instance server of this (primary) process; set by <c>Program.Main</c>, null when running
+    /// without it.</summary>
+    internal static InstanceChannel? InstanceServer { get; set; }
+
+    private static void StopInstanceServer()
+    {
+        var server = InstanceServer;
+        InstanceServer = null;
+        Startup.StopServer(server);
+    }
+
+    /// <summary>Ends the process after the crash dialog. The windows were already dropped from the workspace, and
+    /// the UI may be in a broken state, so the process exits right away instead of going through the normal
+    /// window-closing path; settings are still written and the server is stopped first (both best-effort).</summary>
     private static void ExitAfterCrash(AppServices services, int code)
     {
         try
         {
             services.FlushSettings();
+            StopInstanceServer();
         }
         finally
         {

@@ -13,7 +13,7 @@ public sealed class CrashReporterTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("mdpad-crash-").FullName;
     private readonly FakeDialogService _dialogs = new();
     private readonly Workspace _workspace;
-    private readonly List<string> _shownLogs = [];
+    private readonly List<(string LogPath, IReadOnlyList<string> Unsaved)> _shown = [];
     private readonly Queue<TaskCompletionSource<CrashChoice>> _answers = new();
     private readonly List<int> _exits = [];
 
@@ -47,8 +47,8 @@ public sealed class CrashReporterTests : IDisposable
 
         var logs = Directory.GetFiles(CacheDir, "crash-*.log");
         Assert.Equal(2, logs.Length);
-        Assert.Contains(Assert.Single(_shownLogs), logs);
-        Assert.Contains("first", File.ReadAllText(_shownLogs[0]));
+        Assert.Contains(Assert.Single(_shown).LogPath, logs);
+        Assert.Contains("first", File.ReadAllText(_shown[0].LogPath));
         Assert.Empty(_exits);
         pending.SetResult(CrashChoice.ExitWithoutSaving);
     }
@@ -77,24 +77,80 @@ public sealed class CrashReporterTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task SaveAndExit_SaveCancelled_ShowsDialogAgain()
+    public async Task SaveAndExit_SaveCancelled_SavesTheOthersAndShowsDialogAgainWithUnsavedNames()
     {
         var window = _workspace.CreateWindow();
         window.NewTab();
-        window.ActiveTab!.Document.Insert(0, "draft");
+        var untitled = window.ActiveTab!;
+        untitled.Document.Insert(0, "draft");
+        _workspace.LastActiveWindow = window;
+        _workspace.OpenPaths([Write("a.md", "a")]);
+        window.Tabs[1].Document.Insert(0, "edit ");
         _dialogs.SavePaths.Enqueue(null);
         Answer().SetResult(CrashChoice.SaveAndExit);
         var second = Answer();
 
         NewReporter().Report(new InvalidOperationException("boom"));
-        await PumpUntil(() => _shownLogs.Count == 2);
+        await PumpUntil(() => _shown.Count == 2);
 
         Assert.Empty(_exits);
+        Assert.Equal("edit a", File.ReadAllText(Path.Combine(_dir, "a.md")));
         Assert.Same(window, Assert.Single(_workspace.Windows));
-        Assert.Equal(_shownLogs[0], _shownLogs[1]);
+        Assert.Equal(_shown[0].LogPath, _shown[1].LogPath);
+        Assert.Empty(_shown[0].Unsaved);
+        Assert.Equal([untitled.DisplayName], _shown[1].Unsaved);
         second.SetResult(CrashChoice.ExitWithoutSaving);
         await PumpUntil(() => _exits.Count > 0);
         Assert.Empty(_workspace.Windows);
+    }
+
+    [AvaloniaFact]
+    public async Task SaveAndExit_SaveThrows_LogsAndShowsDialogAgainWithoutExiting()
+    {
+        var window = _workspace.CreateWindow();
+        window.NewTab();
+        var untitled = window.ActiveTab!;
+        untitled.Document.Insert(0, "draft");
+        _dialogs.OnCall = call =>
+        {
+            if (call.StartsWith("PickSavePath", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("picker broke");
+            }
+        };
+        Answer().SetResult(CrashChoice.SaveAndExit);
+        var second = Answer();
+
+        NewReporter().Report(new InvalidOperationException("boom"));
+        await PumpUntil(() => _shown.Count == 2);
+
+        Assert.Empty(_exits);
+        Assert.Equal([untitled.DisplayName], _shown[1].Unsaved);
+        var logs = Directory.GetFiles(CacheDir, "crash-*.log").Select(File.ReadAllText).ToList();
+        Assert.Contains(logs, text => text.Contains("picker broke", StringComparison.Ordinal));
+        second.SetResult(CrashChoice.ExitWithoutSaving);
+        await PumpUntil(() => _exits.Count > 0);
+        Assert.Single(_exits);
+    }
+
+    [AvaloniaFact]
+    public async Task ManyExceptionsWhileDialogOpen_BoundedLogFilesAndSummaryAtExit()
+    {
+        var pending = Answer();
+        var reporter = NewReporter();
+
+        for (var i = 0; i < 1000; i++)
+        {
+            reporter.Report(new InvalidOperationException($"repeat {i}"));
+        }
+
+        Assert.Equal(1 + CrashReporter.MaxFurtherLogs, Directory.GetFiles(CacheDir, "crash-*.log").Length);
+        pending.SetResult(CrashChoice.ExitWithoutSaving);
+        await PumpUntil(() => _exits.Count > 0);
+
+        var logs = Directory.GetFiles(CacheDir, "crash-*.log").Select(File.ReadAllText).ToList();
+        Assert.Equal(2 + CrashReporter.MaxFurtherLogs, logs.Count);
+        Assert.Contains(logs, text => text.Contains($"{999 - CrashReporter.MaxFurtherLogs} more", StringComparison.Ordinal));
     }
 
     [AvaloniaFact]
@@ -131,9 +187,9 @@ public sealed class CrashReporterTests : IDisposable
     private CrashReporter NewReporter() => new(
         CacheDir,
         _workspace,
-        logPath =>
+        (logPath, unsaved) =>
         {
-            _shownLogs.Add(logPath);
+            _shown.Add((logPath, unsaved));
             return _answers.Dequeue().Task;
         },
         _exits.Add);

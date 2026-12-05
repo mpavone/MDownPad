@@ -63,23 +63,63 @@ public static class Startup
     /// Decides whether this process is the primary instance. Starting the server first keeps the common case (no
     /// MDpad running) fast; when a live server owns the name, the paths are handed to it. If that instance does not
     /// answer, the server start is retried once (it may have just exited); if the name is still taken, this process
-    /// runs without IPC rather than exiting, so the user's files are never lost.
+    /// runs without IPC rather than exiting, so the user's files are never lost. Never throws: any failure is
+    /// passed to <paramref name="onError"/> and the process runs without IPC.
     /// </summary>
     /// <param name="onPaths">Receives forwarded paths on a background thread; it must not block.</param>
-    public static async Task<StartupElection> ElectAsync(
-        string[] args, string pipeName, Action<IReadOnlyList<string>> onPaths)
+    /// <param name="onError">Receives an unexpected failure of the election (to be logged).</param>
+    public static Task<StartupElection> ElectAsync(
+        string[] args, string pipeName, Action<IReadOnlyList<string>> onPaths, Action<Exception> onError) =>
+        ElectAsync(args, pipeName, onPaths, onError, InstanceChannel.TryStartServer);
+
+    /// <param name="startServer">Starts the server (<see cref="InstanceChannel.TryStartServer"/>; tests inject
+    /// failures).</param>
+    internal static async Task<StartupElection> ElectAsync(
+        string[] args, string pipeName, Action<IReadOnlyList<string>> onPaths, Action<Exception> onError,
+        Func<string, Action<IReadOnlyList<string>>, InstanceChannel?> startServer)
     {
-        if (InstanceChannel.TryStartServer(pipeName, onPaths) is { } server)
+        try
         {
-            return new StartupElection(false, server);
+            if (startServer(pipeName, onPaths) is { } server)
+            {
+                return new StartupElection(false, server);
+            }
+
+            if (await TryHandOffAsync(args, pipeName).ConfigureAwait(false))
+            {
+                return new StartupElection(true, null);
+            }
+
+            return new StartupElection(false, startServer(pipeName, onPaths));
+        }
+        catch (Exception ex)
+        {
+            onError(ex);
+            return new StartupElection(false, null);
+        }
+    }
+
+    /// <summary>How long <see cref="StopServer"/> waits for the server to stop.</summary>
+    public static readonly TimeSpan ServerStopWait = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Stops the single-instance server so later launches are no longer acknowledged once the app is
+    /// going away (they then start as the primary). Best-effort: waits at most <see cref="ServerStopWait"/>, never
+    /// throws; null and repeated calls do nothing.</summary>
+    public static void StopServer(InstanceChannel? server)
+    {
+        if (server is null)
+        {
+            return;
         }
 
-        if (await TryHandOffAsync(args, pipeName).ConfigureAwait(false))
+        try
         {
-            return new StartupElection(true, null);
+            server.DisposeAsync().AsTask().Wait(ServerStopWait);
         }
-
-        return new StartupElection(false, InstanceChannel.TryStartServer(pipeName, onPaths));
+        catch (Exception)
+        {
+            // Best-effort: the process is exiting anyway.
+        }
     }
 
     /// <summary>Opens forwarded paths as tabs (in the most recently active window) and brings that window to the

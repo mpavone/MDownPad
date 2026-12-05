@@ -54,15 +54,72 @@ public sealed class StartupTests : IDisposable
             Startup.PrepareArgs(["x.md", " ", "", "bad\0.md", Path.Combine(_dir, "y.md")]));
 
     [Fact]
-    public void PipeNameForCurrentUser_IsStable() =>
-        Assert.Equal(Startup.PipeNameForCurrentUser(), Startup.PipeNameForCurrentUser());
+    public void PipeNameForCurrentUser_IsDerivedFromTheUser()
+    {
+        var user = OperatingSystem.IsWindows()
+            ? $@"{Environment.UserDomainName}\{Environment.UserName}"
+            : Environment.UserName;
+
+        Assert.Equal(InstanceChannel.PipeName(user), Startup.PipeNameForCurrentUser());
+        Assert.NotEqual(InstanceChannel.PipeName(user + "-other"), Startup.PipeNameForCurrentUser());
+    }
+
+    [Fact]
+    public async Task Elect_ServerStartThrows_RunsWithoutIpcAndReportsError()
+    {
+        var errors = new List<Exception>();
+
+        var election = await Startup.ElectAsync(
+            [], NewPipeName(), _ => { }, errors.Add, (_, _) => throw new ArgumentOutOfRangeException("path"));
+
+        Assert.False(election.HandedOff);
+        Assert.Null(election.Server);
+        Assert.IsType<ArgumentOutOfRangeException>(Assert.Single(errors));
+    }
+
+    [Fact]
+    public async Task Elect_UnusablePipeName_RunsWithoutIpc()
+    {
+        // E.g. a long TMPDIR pushes the Unix socket path over its length limit.
+        var election = await Startup.ElectAsync([Write("a.md")], new string('x', 300), _ => { }, _ => { });
+
+        Assert.False(election.HandedOff);
+        Assert.Null(election.Server);
+    }
+
+    [Fact]
+    public async Task StopServer_LaterHandOffsAreNotAcknowledged()
+    {
+        var name = NewPipeName();
+        var server = InstanceChannel.TryStartServer(name, _ => { });
+        Assert.NotNull(server);
+
+        Startup.StopServer(server);
+        Startup.StopServer(null);
+
+        Assert.False(await Startup.TryHandOffAsync([Write("a.md")], name));
+    }
+
+    [AvaloniaFact]
+    public void OpenForwarded_NoWindow_CreatesWindowWithEmptyTabAndActivatesIt()
+    {
+        var (workspace, activated) = NewWorkspace();
+
+        Startup.OpenForwarded(workspace, []);
+
+        var window = Assert.Single(workspace.Windows);
+        Assert.Same(window, workspace.LastActiveWindow);
+        Assert.Null(Assert.Single(window.Tabs).FilePath);
+        Assert.Equal([window], activated);
+        DisposeTabs(workspace);
+    }
 
     [Fact]
     public async Task Elect_NoPrimary_StartsServer()
     {
         var name = NewPipeName();
 
-        var election = await Startup.ElectAsync([], name, _ => { });
+        var election = await Startup.ElectAsync([], name, _ => { }, _ => { });
         Serve(election.Server);
 
         Assert.False(election.HandedOff);
@@ -74,10 +131,10 @@ public sealed class StartupTests : IDisposable
     {
         var name = NewPipeName();
         var received = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Serve((await Startup.ElectAsync([], name, paths => received.TrySetResult(paths))).Server);
+        Serve((await Startup.ElectAsync([], name, paths => received.TrySetResult(paths), _ => { })).Server);
         var file = Write("b.md");
 
-        var second = await Startup.ElectAsync([file], name, _ => { });
+        var second = await Startup.ElectAsync([file], name, _ => { }, _ => { });
 
         Assert.True(second.HandedOff);
         Assert.Null(second.Server);
@@ -92,7 +149,7 @@ public sealed class StartupTests : IDisposable
         await using var stuck = new NamedPipeServerStream(
             name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
 
-        var election = await Startup.ElectAsync([Write("c.md")], name, _ => { });
+        var election = await Startup.ElectAsync([Write("c.md")], name, _ => { }, _ => { });
         Serve(election.Server);
 
         Assert.False(election.HandedOff);

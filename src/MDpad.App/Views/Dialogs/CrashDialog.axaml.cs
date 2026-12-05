@@ -13,11 +13,18 @@ public partial class CrashDialog : Window
     {
     }
 
-    public CrashDialog(string logPath)
+    /// <param name="logPath">The crash log ("" when it could not be written).</param>
+    /// <param name="unsaved">Documents a previous "Save open documents and exit" could not save.</param>
+    public CrashDialog(string logPath, IReadOnlyList<string>? unsaved = null)
     {
         Message = logPath.Length > 0
             ? $"MDpad ran into a problem. Details were saved to {logPath}."
             : "MDpad ran into a problem. The details could not be saved.";
+        if (unsaved is { Count: > 0 })
+        {
+            Message += $"\n\nThese documents were not saved: {string.Join(", ", unsaved)}.";
+        }
+
         DataContext = this;
         InitializeComponent();
         SaveAndExitButton.Click += (_, _) => Choose(CrashChoice.SaveAndExit);
@@ -27,16 +34,28 @@ public partial class CrashDialog : Window
 
     public string Message { get; }
 
-    /// <summary>Shows the dialog (modal to <paramref name="owner"/> when there is one) and returns the choice.</summary>
+    /// <summary>Shows the dialog (modal to <paramref name="owner"/> when there is one) and returns the choice. If the
+    /// dialog cannot be shown, the returned task faults instead of waiting forever.</summary>
     public Task<CrashChoice> AskAsync(Window? owner)
     {
-        if (owner is not null)
+        try
         {
-            _ = ShowDialog(owner);
+            if (owner is not null)
+            {
+                ShowDialog(owner).ContinueWith(
+                    shown => _choice.TrySetException(shown.Exception!.InnerExceptions),
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+            else
+            {
+                Show();
+            }
         }
-        else
+        catch (Exception ex)
         {
-            Show();
+            _choice.TrySetException(ex);
         }
 
         return _choice.Task;

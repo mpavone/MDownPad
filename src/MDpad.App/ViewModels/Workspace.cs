@@ -86,11 +86,9 @@ public sealed class Workspace
     /// Asks about unsaved changes in every window at once. When the answer allows quitting, all tabs are
     /// closed and every window is removed; otherwise nothing is closed.
     /// </summary>
-    /// <param name="saveAllWithoutAsking">Answer Save / Save All to every question without showing it (the crash
-    /// dialog's "Save open documents and exit"): every dirty document is saved, Untitled ones through Save As.</param>
-    public async Task<bool> ConfirmQuitAsync(bool saveAllWithoutAsking = false)
+    public async Task<bool> ConfirmQuitAsync()
     {
-        if (!await ConfirmDiscardAsync(() => Windows.SelectMany(w => w.Tabs).ToList(), saveAllWithoutAsking))
+        if (!await ConfirmDiscardAsync(() => Windows.SelectMany(w => w.Tabs).ToList()))
         {
             return false;
         }
@@ -126,8 +124,7 @@ public sealed class Workspace
     /// Only one confirmation runs at a time (dialogs owned by one window leave the other windows usable): while one
     /// is in progress, another one is refused (false) unless none of its documents is dirty.
     /// </summary>
-    internal async Task<bool> ConfirmDiscardAsync(
-        Func<IReadOnlyList<DocumentViewModel>> documents, bool saveAllWithoutAsking = false)
+    internal async Task<bool> ConfirmDiscardAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
     {
         if (_confirming)
         {
@@ -137,7 +134,7 @@ public sealed class Workspace
         _confirming = true;
         try
         {
-            return await AskAboutDirtyAsync(documents, saveAllWithoutAsking);
+            return await AskAboutDirtyAsync(documents);
         }
         finally
         {
@@ -175,8 +172,7 @@ public sealed class Workspace
         RequestSettingsSave();
     }
 
-    private async Task<bool> AskAboutDirtyAsync(
-        Func<IReadOnlyList<DocumentViewModel>> documents, bool saveAllWithoutAsking)
+    private async Task<bool> AskAboutDirtyAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
     {
         var discarded = new HashSet<DocumentViewModel>();
         while (true)
@@ -189,9 +185,7 @@ public sealed class Workspace
 
             if (dirty.Count == 1)
             {
-                switch (saveAllWithoutAsking
-                            ? SaveChoice.Save
-                            : await Services.Dialogs.AskSaveChangesAsync(dirty[0].DisplayName))
+                switch (await Services.Dialogs.AskSaveChangesAsync(dirty[0].DisplayName))
                 {
                     case SaveChoice.Save:
                         if (!await dirty[0].SaveAsync())
@@ -210,9 +204,7 @@ public sealed class Workspace
                 continue;
             }
 
-            switch (saveAllWithoutAsking
-                        ? MultiSaveChoice.SaveAll
-                        : await Services.Dialogs.AskSaveAllAsync(dirty.Select(d => d.DisplayName).ToList()))
+            switch (await Services.Dialogs.AskSaveAllAsync(dirty.Select(d => d.DisplayName).ToList()))
             {
                 case MultiSaveChoice.SaveAll:
                     foreach (var document in dirty)

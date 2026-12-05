@@ -21,25 +21,39 @@ internal static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => CrashLog.Write(CacheDir(), e.Exception);
 
         // Single instance, decided before Avalonia is built so a forwarding launch exits quickly. Forwarded paths
-        // are held until the app attaches its workspace.
+        // are held until the app attaches its workspace. Any failure here is logged and MDpad runs without IPC:
+        // the election must never keep it from starting.
         var forwarded = new ForwardedPaths();
-        var election = Startup.ElectAsync(args, Startup.PipeNameForCurrentUser(), forwarded.Receive)
-            .GetAwaiter().GetResult();
+        StartupElection election;
+        try
+        {
+            election = Startup.ElectAsync(args, Startup.PipeNameForCurrentUser(), forwarded.Receive, LogError)
+                .GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            election = new StartupElection(false, null);
+        }
+
         if (election.HandedOff)
         {
             return 0;
         }
 
         App.Forwarded = forwarded;
+        App.InstanceServer = election.Server;
         try
         {
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         finally
         {
-            election.Server?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            Startup.StopServer(election.Server);
         }
     }
+
+    private static void LogError(Exception ex) => CrashLog.Write(CacheDir(), ex);
 
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()

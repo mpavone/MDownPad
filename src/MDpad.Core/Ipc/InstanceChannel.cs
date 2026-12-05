@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
@@ -74,9 +75,14 @@ public sealed class InstanceChannel : IAsyncDisposable
                 await Task.Delay(20, cts.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception e) when (e is OperationCanceledException or IOException or UnauthorizedAccessException
-                                      or ArgumentException or NotSupportedException or PathTooLongException)
+        catch (Exception e) when (e is OperationCanceledException or IOException or UnauthorizedAccessException)
         {
+            return false;
+        }
+        catch (Exception e)
+        {
+            // Never throws: e.g. a name the platform cannot use (a Unix socket path over its length limit).
+            Trace.TraceWarning($"MDpad: could not forward to instance channel {pipeName}: {e}");
             return false;
         }
     }
@@ -92,7 +98,8 @@ public sealed class InstanceChannel : IAsyncDisposable
         return await client.ReadAsync(answer, token).ConfigureAwait(false) == 1 && answer[0] == 1;
     }
 
-    /// <summary>Starts serving, or returns null if another server already owns the pipe name.</summary>
+    /// <summary>Starts serving, or returns null if another server already owns the pipe name or the channel
+    /// cannot be created at all (never throws).</summary>
     public static InstanceChannel? TryStartServer(string pipeName, Action<IReadOnlyList<string>> onPaths)
     {
         // On Windows, a second server with maxNumberOfServerInstances = 1 fails with IOException.
@@ -115,6 +122,12 @@ public sealed class InstanceChannel : IAsyncDisposable
         {
             return null;
         }
+        catch (Exception e)
+        {
+            // E.g. a name the platform cannot use (a Unix socket path over its length limit).
+            Trace.TraceWarning($"MDpad: could not create instance channel {pipeName}: {e}");
+            return null;
+        }
 
         var channel = new InstanceChannel(pipeName, onPaths, first);
         channel._loop = Task.Run(channel.RunAsync);
@@ -129,8 +142,10 @@ public sealed class InstanceChannel : IAsyncDisposable
             probe.Connect((int)ProbeTimeout.TotalMilliseconds);
             return true;
         }
-        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
+            // Timeout, refused, foreign owner, or a name the platform cannot use: no live server to defer to
+            // (creating the server then decides).
             return false;
         }
     }

@@ -141,4 +141,14 @@ public sealed class InstanceChannelTests
         await server.DisposeAsync();
         await server.DisposeAsync();
     }
+
+    // A name too long for the platform (e.g. a Unix socket path over its ~108-byte limit, which a long TMPDIR
+    // causes) makes the pipe streams throw ArgumentOutOfRangeException; the channel must report failure instead.
+    [Fact]
+    public void TryStartServer_UnusableName_ReturnsNull() =>
+        Assert.Null(InstanceChannel.TryStartServer(new string('x', 300), _ => { }));
+
+    [Fact]
+    public async Task TryForward_UnusableName_ReturnsFalse() =>
+        Assert.False(await InstanceChannel.TryForwardAsync(new string('x', 300), [FullPath("a.md")], TimeSpan.FromSeconds(1)));
 }

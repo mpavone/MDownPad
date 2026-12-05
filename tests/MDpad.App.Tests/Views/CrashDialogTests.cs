@@ -72,6 +72,31 @@ public sealed class CrashDialogTests : IDisposable
         Assert.Equal(CrashChoice.ExitWithoutSaving, answer.Result);
     }
 
+    [AvaloniaFact]
+    public void Ask_AfterFailedSaves_NamesTheUnsavedDocuments()
+    {
+        var answer = new CrashDialog("/cache/crash-1.log", ["Untitled-1", "a.md"]).AskAsync(_owner);
+        Dispatcher.UIThread.RunJobs();
+
+        var dialog = Assert.Single(_owner.OwnedWindows);
+        Assert.Contains(
+            "MDpad ran into a problem. Details were saved to /cache/crash-1.log.\n\n"
+            + "These documents were not saved: Untitled-1, a.md.",
+            Texts(dialog));
+        Click(dialog, "Exit without saving");
+        Assert.Equal(CrashChoice.ExitWithoutSaving, answer.Result);
+    }
+
+    [AvaloniaFact]
+    public async Task Ask_DialogCannotBeShown_Faults()
+    {
+        var hiddenOwner = new Window();
+
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(
+            () => new CrashDialog("/cache/crash-1.log").AskAsync(hiddenOwner).WaitAsync(TimeSpan.FromSeconds(5),
+                TestContext.Current.CancellationToken));
+    }
+
     private static List<string> ButtonTexts(Window dialog) =>
         dialog.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).OfType<string>().ToList();
 
