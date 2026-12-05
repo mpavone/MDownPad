@@ -1,0 +1,120 @@
+/* MDpad HTML export. The palette mirrors the preview's (src/MDpad.App/Preview/PreviewStyles.axaml): keep the two
+   in step. The browser picks light or dark with prefers-color-scheme. */
+:root {
+  color-scheme: light dark;
+  --md-fg: #1F2328;
+  --md-bg: #FFFFFF;
+  --md-muted-bg: #F3F4F6;
+  --md-muted-fg: #59636E;
+  --md-rule: #D1D9E0;
+  --md-quote-bar: #C8D1DA;
+  --md-link: #0969DA;
+  --md-mark: #FFF3B0;
+  --md-error-bg: #FFEBE9;
+  --md-error-border: #CF222E;
+  --md-tok-keyword: #CF222E;
+  --md-tok-type: #953800;
+  --md-tok-string: #0A3069;
+  --md-tok-comment: #59636E;
+  --md-tok-number: #0550AE;
+  --md-tok-preprocessor: #8250DF;
+  --md-tok-tag: #116329;
+  --md-tok-attribute: #0550AE;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --md-fg: #E6EDF3;
+    --md-bg: #1C2128;
+    --md-muted-bg: #262B33;
+    --md-muted-fg: #9198A1;
+    --md-rule: #3D444D;
+    --md-quote-bar: #4A525C;
+    --md-link: #4493F8;
+    --md-mark: #5C4B12;
+    --md-error-bg: #3D1F22;
+    --md-error-border: #F85149;
+    --md-tok-keyword: #FF7B72;
+    --md-tok-type: #FFA657;
+    --md-tok-string: #A5D6FF;
+    --md-tok-comment: #9198A1;
+    --md-tok-number: #79C0FF;
+    --md-tok-preprocessor: #D2A8FF;
+    --md-tok-tag: #7EE787;
+    --md-tok-attribute: #79C0FF;
+  }
+}
+
+html { background: var(--md-bg); color: var(--md-fg); }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.markdown-body { max-width: 980px; margin: 0 auto; padding: 16px 24px 48px; overflow-wrap: break-word; }
+.markdown-body > :first-child { margin-top: 0; }
+
+p, ul, ol, dl, table, pre, blockquote, .math-block, .parse-warning { margin: 0 0 12px; }
+h1, h2, h3, h4, h5, h6 { margin: 20px 0 12px; font-weight: bold; line-height: 1.25; }
+h1 { font-size: 28px; }
+h2 { font-size: 22px; }
+h3 { font-size: 18px; }
+h4 { font-size: 16px; }
+h5 { font-size: 14px; }
+h6 { font-size: 13px; color: var(--md-muted-fg); }
+h1, h2 { border-bottom: 1px solid var(--md-rule); padding-bottom: 6px; }
+
+a { color: var(--md-link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+mark { background: var(--md-mark); color: inherit; }
+ins { text-decoration: underline; }
+hr { height: 2px; border: 0; background: var(--md-rule); margin: 16px 0; }
+img { max-width: 100%; }
+
+code, pre, kbd { font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; }
+code { background: var(--md-muted-bg); padding: 0.1em 0.3em; border-radius: 4px; }
+pre { background: var(--md-muted-bg); padding: 8px 12px; border-radius: 4px; overflow-x: auto; line-height: 1.45; }
+pre code { background: none; padding: 0; border-radius: 0; }
+pre.mermaid { background: none; text-align: center; }
+
+.tok-keyword { color: var(--md-tok-keyword); }
+.tok-type { color: var(--md-tok-type); }
+.tok-string { color: var(--md-tok-string); }
+.tok-comment { color: var(--md-tok-comment); }
+.tok-number { color: var(--md-tok-number); }
+.tok-preprocessor { color: var(--md-tok-preprocessor); }
+.tok-tag { color: var(--md-tok-tag); }
+.tok-attribute { color: var(--md-tok-attribute); }
+
+blockquote { background: var(--md-muted-bg); border-left: 4px solid var(--md-quote-bar); padding: 8px 12px; }
+blockquote > :last-child { margin-bottom: 0; }
+
+ul, ol { padding-left: 2em; }
+li + li, li > ul, li > ol { margin-top: 2px; }
+li > p { margin-bottom: 4px; }
+.contains-task-list { list-style: none; padding-left: 1em; }
+.task-list-item input { margin: 0 6px 0 0; vertical-align: middle; }
+
+table { border-collapse: collapse; display: block; overflow-x: auto; }
+th, td { border-bottom: 1px solid var(--md-rule); padding: 5px 10px; }
+th { background: var(--md-muted-bg); font-weight: bold; }
+
+dt { font-weight: bold; margin-bottom: 2px; }
+dd { margin: 0 0 8px 2em; }
+
+.footnotes { font-size: 12px; }
+.footnotes hr { height: 1px; margin: 8px 0; }
+
+div.math { overflow-x: auto; overflow-y: hidden; padding: 4px 0; text-align: center; }
+.math-error { background: var(--md-muted-bg); color: var(--md-error-border); font-family: monospace; }
+
+.image-placeholder { font-style: italic; color: var(--md-muted-fg); }
+
+.parse-warning {
+  background: var(--md-error-bg);
+  border: 1px solid var(--md-error-border);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-weight: bold;
+}

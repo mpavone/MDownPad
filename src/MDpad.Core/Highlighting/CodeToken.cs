@@ -18,6 +18,9 @@ public enum TokenKind
 public readonly record struct CodeToken(int Start, int Length, TokenKind Kind);
 
 /// <summary>Splits code into highlighted spans. A pure function of the language and the text.</summary>
+/// <remarks>Implementations may require being called on the thread that created them (the app's AvaloniaEdit
+/// tokenizer is UI-thread-affine). Callers, such as the HTML exporter, call it synchronously on their own thread and
+/// never move the call to a background thread.</remarks>
 public interface ICodeTokenizer
 {
     /// <summary>The tokens of <paramref name="code"/>, ordered and non-overlapping, covering only the highlighted
