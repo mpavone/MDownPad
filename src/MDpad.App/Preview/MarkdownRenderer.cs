@@ -12,7 +12,8 @@ namespace MDpad.App.Preview;
 /// <summary>
 /// Builds the Avalonia control for one Markdig block. Never throws for a bad block: a block whose rendering
 /// fails becomes an <c>md-error</c> box showing its source. Every returned control has class <c>md-block</c>
-/// and its <c>Tag</c> set to the block.
+/// and its <c>Tag</c> set to the block's type. The block itself is never stored: it references its whole syntax
+/// tree, which a reused control would otherwise keep alive after every later parse.
 /// </summary>
 public sealed class MarkdownRenderer
 {
@@ -42,7 +43,7 @@ public sealed class MarkdownRenderer
         }
 
         control.Classes.Add("md-block");
-        control.Tag = block;
+        control.Tag = block.GetType();
         return control;
     }
 

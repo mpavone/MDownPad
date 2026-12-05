@@ -88,6 +88,45 @@ public sealed class PreviewPanelTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void Update_ReusedControls_DoNotKeepOldSyntaxTreesAlive()
+    {
+        var panel = new PreviewPanel();
+        var window = Show(panel);
+        try
+        {
+            var paragraphs = Enumerable.Range(0, 5).Select(i => Paragraph(i, 3)).ToArray();
+            var oldTrees = new List<WeakReference>();
+            for (var edit = 0; edit < 10; edit++)
+            {
+                paragraphs[edit % paragraphs.Length] = $"Edit {edit}.";
+                oldTrees.Add(UpdateAndTrackTree(panel, string.Join("\n\n", paragraphs)));
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            // Only the document currently shown may stay alive.
+            var alive = oldTrees.Take(oldTrees.Count - 1).Count(r => r.IsAlive);
+            Assert.Equal(0, alive);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Kept out of line so no local of the caller roots the parsed document.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private WeakReference UpdateAndTrackTree(PreviewPanel panel, string source)
+    {
+        var doc = ParsedDocument.Parse(source);
+        panel.Update(doc, Context());
+        return new WeakReference(doc.Ast);
+    }
+
+    [AvaloniaFact]
     public void Update_LargeDocument_OnlyChangedBlockRebuilt()
     {
         var panel = new PreviewPanel();

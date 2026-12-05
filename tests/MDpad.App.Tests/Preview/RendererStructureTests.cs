@@ -304,7 +304,7 @@ public sealed class RendererStructureTests : IDisposable
 
         Assert.Contains("md-frontmatter", control.Classes);
         Assert.DoesNotContain("md-code", control.Classes);
-        Assert.IsType<Markdig.Extensions.Yaml.YamlFrontMatterBlock>(control.Tag);
+        Assert.Equal(typeof(Markdig.Extensions.Yaml.YamlFrontMatterBlock), control.Tag);
         var text = Assert.Single(Descendants<SelectableTextBlock>(control));
         Assert.Equal("title: Hello\ntags: [a]", text.Text);
         Assert.Equal(MarkdownRenderer.MonospaceFont, text.FontFamily);
@@ -318,7 +318,7 @@ public sealed class RendererStructureTests : IDisposable
         var controls = RenderAll(markdown);
 
         Assert.Equal(doc.Blocks.Count, controls.Count);
-        var group = Assert.Single(controls, c => c.Tag is LinkReferenceDefinitionGroup);
+        var group = Assert.Single(controls, c => Equals(c.Tag, typeof(LinkReferenceDefinitionGroup)));
         Assert.IsType<Panel>(group);
         Assert.Contains("md-block", group.Classes);
         Assert.Equal(0, group.Height);

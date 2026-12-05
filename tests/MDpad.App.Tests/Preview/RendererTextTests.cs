@@ -48,7 +48,7 @@ public class RendererTextTests
 
         Assert.Contains("md-block", control.Classes);
         Assert.Contains("md-h1", control.Classes);
-        Assert.IsType<Markdig.Syntax.HeadingBlock>(control.Tag);
+        Assert.Equal(typeof(Markdig.Syntax.HeadingBlock), control.Tag);
         var text = Assert.Single(Descendants<MarkdownTextBlock>(control));
         Assert.Equal("Hello world", TextOf(text));
         Assert.Equal(FontStyle.Italic, RunWithText(text, "world").FontStyle);
@@ -300,7 +300,7 @@ public class RendererTextTests
     }
 
     [AvaloniaFact]
-    public void EveryBlock_HasMdBlockClassAndBlockTag()
+    public void EveryBlock_HasMdBlockClassAndBlockTypeTag()
     {
         var doc = ParsedDocument.Parse("# h\n\npara\n\n```\ncode\n```\n\n> q\n\n---\n\n<div>\n</div>\n");
         var renderer = new MarkdownRenderer();
@@ -310,7 +310,7 @@ public class RendererTextTests
         {
             var control = renderer.RenderBlock(block, ctx);
             Assert.Contains("md-block", control.Classes);
-            Assert.Same(block, control.Tag);
+            Assert.Equal(block.GetType(), control.Tag);
         }
     }
 
@@ -324,7 +324,7 @@ public class RendererTextTests
 
         Assert.Contains("md-error", control.Classes);
         Assert.Contains("md-block", control.Classes);
-        Assert.Same(doc.Ast[1], control.Tag);
+        Assert.Equal(doc.Ast[1].GetType(), control.Tag);
         var texts = Descendants<TextBlock>(control).Select(t => t.Text).ToList();
         Assert.Contains("Could not render this block", texts);
         Assert.Contains("Some *source*\ntext", texts);
