@@ -25,6 +25,8 @@ public static class ExternalChangePolicy
 /// <summary>
 /// Watches one file for external changes. Raw watcher events are debounced, then the file stamp must
 /// be stable across two reads before <see cref="Changed"/> is raised (on a thread-pool thread).
+/// When the path is a symbolic link, the link's target is what is stamped and watched (the link itself is
+/// watched too, so retargeting it counts as a change and the new target is watched from then on).
 /// <see cref="Changed"/> is raised while an internal lock is held so it can never fire after
 /// <see cref="Dispose"/> returns. Handlers must therefore be quick, must not throw, and must marshal
 /// to the UI thread asynchronously (for example Dispatcher.Post, never Invoke) to avoid cross-thread deadlock.
@@ -33,11 +35,18 @@ public sealed class FileChangeMonitor : IDisposable
 {
     private static readonly TimeSpan SettleProbe = TimeSpan.FromMilliseconds(50);
 
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     private readonly object _gate = new();
     private readonly string _path;
     private readonly TimeSpan _settleDelay;
-    private readonly FileSystemWatcher _watcher;
     private readonly Timer _timer;
+
+    /// <summary>The file <see cref="_path"/> resolved to when the watchers were created.</summary>
+    private string _target;
+
+    private List<FileSystemWatcher> _watchers = [];
     private FileStamp? _known;
     private bool _callbackRunning;
     private bool _disposed;
@@ -47,35 +56,20 @@ public sealed class FileChangeMonitor : IDisposable
     public FileChangeMonitor(string path, FileStamp? knownStamp, TimeSpan settleDelay)
     {
         _path = Path.GetFullPath(path);
+        _target = PathIdentity.Resolve(_path);
         _known = knownStamp;
         _settleDelay = settleDelay;
         _timer = new Timer(OnTimer, null, Timeout.Infinite, Timeout.Infinite);
-
-        var name = Path.GetFileName(_path);
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         try
         {
-            _watcher = new FileSystemWatcher(Path.GetDirectoryName(_path)!, name)
+            foreach (var file in WatchedFiles(_target))
             {
-                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
-                IncludeSubdirectories = false,
-            };
-            _watcher.Changed += (_, _) => Arm();
-            _watcher.Created += (_, _) => Arm();
-            _watcher.Deleted += (_, _) => Arm();
-            _watcher.Renamed += (_, e) =>
-            {
-                if (string.Equals(e.Name, name, comparison) || string.Equals(e.OldName, name, comparison))
-                {
-                    Arm();
-                }
-            };
-            _watcher.Error += (_, _) => Arm();
-            _watcher.EnableRaisingEvents = true;
+                _watchers.Add(CreateWatcher(file));
+            }
         }
         catch
         {
-            _watcher?.Dispose();
+            DisposeAll(_watchers);
             _timer.Dispose();
             throw;
         }
@@ -94,6 +88,7 @@ public sealed class FileChangeMonitor : IDisposable
 
     public void Dispose()
     {
+        List<FileSystemWatcher> watchers;
         lock (_gate)
         {
             if (_disposed)
@@ -102,10 +97,75 @@ public sealed class FileChangeMonitor : IDisposable
             }
 
             _disposed = true;
+            watchers = _watchers;
+            _watchers = [];
         }
 
-        _watcher.Dispose();
+        DisposeAll(watchers);
         _timer.Dispose();
+    }
+
+    private static void DisposeAll(List<FileSystemWatcher> watchers)
+    {
+        foreach (var watcher in watchers)
+        {
+            watcher.Dispose();
+        }
+    }
+
+    /// <summary>The target, plus the link location when the path is a link.</summary>
+    private string[] WatchedFiles(string target) =>
+        string.Equals(target, _path, PathComparison) ? [target] : [target, _path];
+
+    private FileSystemWatcher CreateWatcher(string file)
+    {
+        var name = Path.GetFileName(file);
+        var watcher = new FileSystemWatcher(Path.GetDirectoryName(file)!, name)
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
+            IncludeSubdirectories = false,
+        };
+        try
+        {
+            watcher.Changed += (_, _) => Arm();
+            watcher.Created += (_, _) => Arm();
+            watcher.Deleted += (_, _) => Arm();
+            watcher.Renamed += (_, e) =>
+            {
+                if (string.Equals(e.Name, name, PathComparison) || string.Equals(e.OldName, name, PathComparison))
+                {
+                    Arm();
+                }
+            };
+            watcher.Error += (_, _) => Arm();
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch
+        {
+            watcher.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Watches <paramref name="target"/> (and the link location) instead of the previous target. Best
+    /// effort: a location that cannot be watched now is skipped. Call with <see cref="_gate"/> held.</summary>
+    private void Retarget(string target)
+    {
+        DisposeAll(_watchers);
+        _watchers = [];
+        _target = target;
+        foreach (var file in WatchedFiles(target))
+        {
+            try
+            {
+                _watchers.Add(CreateWatcher(file));
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                // Not watchable now (e.g. the new target's directory does not exist).
+            }
+        }
     }
 
     private void Arm()
@@ -139,6 +199,7 @@ public sealed class FileChangeMonitor : IDisposable
 
         try
         {
+            var target = PathIdentity.Resolve(_path);
             var first = DocumentFileService.GetStamp(_path);
             Thread.Sleep(SettleProbe);
             var second = DocumentFileService.GetStamp(_path);
@@ -150,7 +211,18 @@ public sealed class FileChangeMonitor : IDisposable
 
             lock (_gate)
             {
-                if (_disposed || second == _known)
+                if (_disposed)
+                {
+                    return;
+                }
+
+                // A retargeted link is a change even when both targets happen to have the same stamp.
+                var retargeted = !string.Equals(target, _target, PathComparison);
+                if (retargeted)
+                {
+                    Retarget(target);
+                }
+                else if (second == _known)
                 {
                     return;
                 }

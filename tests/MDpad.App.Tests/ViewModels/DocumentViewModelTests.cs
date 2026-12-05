@@ -409,6 +409,60 @@ public sealed class DocumentViewModelTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void Symlink_TargetModified_Clean_Reloads()
+    {
+        var (link, target) = SymlinkedDocOrSkip("hello");
+        var vm = Open(link, uiDispatch: true);
+
+        File.WriteAllText(target, "changed behind the link");
+        WaitUntil(() => vm.Document.Text == "changed behind the link");
+
+        Assert.False(vm.IsDirty);
+        Assert.False(vm.HasExternalChangePending);
+        Assert.Equal(link, vm.FilePath);
+    }
+
+    [AvaloniaFact]
+    public void Symlink_TargetModified_Dirty_SetsPending()
+    {
+        var (link, target) = SymlinkedDocOrSkip("hello");
+        var vm = Open(link, uiDispatch: true);
+        vm.Document.Insert(5, "!");
+
+        File.WriteAllText(target, "changed behind the link");
+        WaitUntil(() => vm.HasExternalChangePending);
+
+        Assert.Equal("hello!", vm.Document.Text);
+    }
+
+    [AvaloniaFact]
+    public void Symlink_TargetDeleted_SetsMissing()
+    {
+        var (link, target) = SymlinkedDocOrSkip("hello");
+        var vm = Open(link, uiDispatch: true);
+
+        File.Delete(target);
+        WaitUntil(() => vm.IsMissingOnDisk);
+
+        Assert.Equal("hello", vm.Document.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task Symlink_SaveWritesThroughLink_NoExternalChange()
+    {
+        var (link, target) = SymlinkedDocOrSkip("hello");
+        var vm = Open(link, uiDispatch: true);
+        vm.Document.Insert(5, "!");
+
+        Assert.True(await vm.SaveAsync());
+        Pump(TimeSpan.FromMilliseconds(600));
+
+        Assert.Equal("hello!", File.ReadAllText(target));
+        Assert.NotNull(new FileInfo(link).LinkTarget);
+        Assert.False(vm.HasExternalChangePending);
+    }
+
+    [AvaloniaFact]
     public async Task OwnSave_DoesNotRaiseExternalChange()
     {
         var path = WriteText("doc.md", "hello");
@@ -637,6 +691,24 @@ public sealed class DocumentViewModelTests : IDisposable
         var vm = New();
 
         Assert.Equal(OperatingSystem.IsWindows() ? LineEndingStyle.CrLf : LineEndingStyle.Lf, vm.LineEnding);
+    }
+
+    /// <summary>Creates real/doc.md and a symlink link.md to it; skips where symlinks cannot be created.</summary>
+    private (string Link, string Target) SymlinkedDocOrSkip(string text)
+    {
+        var target = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "real")).FullName, "doc.md");
+        File.WriteAllText(target, text);
+        var link = Path.Combine(_dir, "link.md");
+        try
+        {
+            File.CreateSymbolicLink(link, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("Symbolic links are not available: " + ex.Message);
+        }
+
+        return (link, target);
     }
 
     /// <summary>Applies a restrictive mode to the test directory; skips when it is not enforced (Windows, root).</summary>

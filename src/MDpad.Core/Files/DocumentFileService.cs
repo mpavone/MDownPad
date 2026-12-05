@@ -87,9 +87,11 @@ public sealed class DocumentFileService
         return GetStamp(target) ?? throw new FileNotFoundException("File missing after save.", target);
     }
 
+    /// <summary>The stamp of the file <paramref name="path"/> names, following symbolic links to their target;
+    /// null when there is no such file (including a dangling link).</summary>
     public static FileStamp? GetStamp(string path)
     {
-        var info = new FileInfo(path);
+        var info = new FileInfo(PathIdentity.Resolve(path));
         return info.Exists ? new FileStamp(info.LastWriteTimeUtc, info.Length) : null;
     }
 }

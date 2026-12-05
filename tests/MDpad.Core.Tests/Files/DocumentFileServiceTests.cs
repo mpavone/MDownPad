@@ -109,6 +109,24 @@ public sealed class DocumentFileServiceTests : IDisposable
 
     [Fact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void GetStamp_Symlink_DescribesTarget()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");
+        var target = P("target.md");
+        var link = P("link.md");
+        File.WriteAllText(target, "a longer target content");
+        File.CreateSymbolicLink(link, target);
+        File.SetLastWriteTimeUtc(target, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+
+        Assert.Equal(DocumentFileService.GetStamp(target), DocumentFileService.GetStamp(link));
+        Assert.Equal(DocumentFileService.GetStamp(target), _service.Load(link).Stamp);
+
+        File.Delete(target);
+        Assert.Null(DocumentFileService.GetStamp(link));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void Save_DanglingSymlink_CreatesTargetKeepsLink()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");

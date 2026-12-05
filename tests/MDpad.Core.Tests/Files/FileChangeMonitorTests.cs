@@ -133,6 +133,47 @@ public sealed class FileChangeMonitorTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task Symlink_TargetInOtherDirectoryModified_RaisesModified()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");
+        var target = Path.Combine(Directory.CreateDirectory(P("real")).FullName, "doc.md");
+        File.WriteAllText(target, "one");
+        var link = P("link.md");
+        File.CreateSymbolicLink(link, target);
+        using var monitor = Watch(link);
+
+        File.WriteAllText(target, "two two");
+
+        Assert.True(await NextEvent());
+        Assert.Equal(new[] { ExternalChangeKind.Modified }, Events());
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task Symlink_Retargeted_RaisesModified()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix only.");
+        var first = Path.Combine(Directory.CreateDirectory(P("one")).FullName, "doc.md");
+        var second = Path.Combine(Directory.CreateDirectory(P("two")).FullName, "doc.md");
+        File.WriteAllText(first, "first");
+        File.WriteAllText(second, "second target");
+        var link = P("link.md");
+        File.CreateSymbolicLink(link, first);
+        using var monitor = Watch(link);
+
+        var temp = P("link.tmp");
+        File.CreateSymbolicLink(temp, second);
+        File.Move(temp, link, overwrite: true);
+        Assert.True(await NextEvent());
+
+        // The new target is watched from now on.
+        File.WriteAllText(second, "second target, edited");
+        Assert.True(await NextEvent());
+        Assert.Equal(new[] { ExternalChangeKind.Modified, ExternalChangeKind.Modified }, Events());
+    }
+
+    [Fact]
     public async Task Dispose_RightAfterExternalWrite_NoEventAndSecondDisposeSafe()
     {
         var path = P("a.md");
