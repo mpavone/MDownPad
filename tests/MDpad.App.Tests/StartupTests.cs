@@ -56,12 +56,28 @@ public sealed class StartupTests : IDisposable
     [Fact]
     public void PipeNameForCurrentUser_IsDerivedFromTheUser()
     {
-        var user = OperatingSystem.IsWindows()
-            ? $@"{Environment.UserDomainName}\{Environment.UserName}"
-            : Environment.UserName;
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var expected = Startup.PipeNameFor(
+            OperatingSystem.IsWindows(), Environment.UserDomainName, Environment.UserName, process.SessionId);
 
-        Assert.Equal(InstanceChannel.PipeName(user), Startup.PipeNameForCurrentUser());
-        Assert.NotEqual(InstanceChannel.PipeName(user + "-other"), Startup.PipeNameForCurrentUser());
+        Assert.Equal(expected, Startup.PipeNameForCurrentUser());
+        Assert.NotEqual(InstanceChannel.PipeName(Environment.UserName + "-other"), Startup.PipeNameForCurrentUser());
+    }
+
+    [Fact]
+    public void PipeNameFor_Windows_DiffersPerSessionAndUser()
+    {
+        var name = Startup.PipeNameFor(windows: true, "CORP", "ann", sessionId: 1);
+
+        Assert.Equal(InstanceChannel.PipeName(@"CORP\ann\session-1"), name);
+        Assert.NotEqual(name, Startup.PipeNameFor(windows: true, "CORP", "ann", sessionId: 2));
+        Assert.NotEqual(name, Startup.PipeNameFor(windows: true, "CORP", "bob", sessionId: 1));
+    }
+
+    [Fact]
+    public void PipeNameFor_Unix_IsTheUserName()
+    {
+        Assert.Equal(InstanceChannel.PipeName("ann"), Startup.PipeNameFor(windows: false, "host", "ann", sessionId: 7));
     }
 
     [Fact]
@@ -98,6 +114,32 @@ public sealed class StartupTests : IDisposable
         Startup.StopServer(null);
 
         Assert.False(await Startup.TryHandOffAsync([Write("a.md")], name));
+    }
+
+    [AvaloniaFact]
+    public async Task StopServerWithLastWindow_StopsOnlyWhenTheLastWindowIsRemoved()
+    {
+        var name = NewPipeName();
+        var server = InstanceChannel.TryStartServer(name, _ => { });
+        Assert.NotNull(server);
+        _servers.Add(server);
+        var (workspace, _) = NewWorkspace();
+        var first = workspace.CreateWindow();
+        var second = workspace.CreateWindow();
+        var stops = 0;
+        Startup.StopServerWithLastWindow(workspace, () =>
+        {
+            stops++;
+            Startup.StopServer(server);
+        });
+
+        workspace.RemoveWindow(first);
+        Assert.Equal(0, stops);
+        Assert.True(await Startup.TryHandOffAsync([], name));
+
+        workspace.RemoveWindow(second);
+        Assert.Equal(1, stops);
+        Assert.False(await Startup.TryHandOffAsync([], name));
     }
 
     [AvaloniaFact]

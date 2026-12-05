@@ -308,6 +308,23 @@ public sealed class DocumentViewTests : IDisposable
         Assert.Contains("This file no longer exists on disk.", TextsIn(view.MissingBanner));
     }
 
+    [AvaloniaFact]
+    public void ParseWarning_ShowsWarningBar()
+    {
+        var path = Write("doc.md", "text");
+        var (view, vm) = ShowOpened(path);
+        WaitUntil(() => vm.Parsed is not null);
+        Assert.False(view.ParseWarningBar.IsVisible);
+
+        vm.Document.Text = new string('>', 500) + " deep";
+
+        WaitUntil(() => view.ParseWarningBar.IsEffectivelyVisible);
+        Assert.Contains(ParsedDocument.NestedTooDeeplyWarning, TextsIn(view.ParseWarningBar));
+
+        vm.Document.Text = "fine again";
+        WaitUntil(() => !view.ParseWarningBar.IsVisible);
+    }
+
     // ---- Caret ----
 
     [AvaloniaFact]
@@ -421,7 +438,8 @@ public sealed class DocumentViewTests : IDisposable
         view.ActivateLink(new LinkTarget.External(new Uri("https://example.com/page")));
 
         var start = Assert.Single(_started);
-        Assert.Equal("https://example.com/page", start.FileName);
+        Assert.Equal(PlatformLauncher.FallbackXdgOpen, start.FileName);
+        Assert.Equal(["https://example.com/page"], start.ArgumentList);
         Assert.False(view.LinkNotice.IsVisible);
     }
 
@@ -458,7 +476,7 @@ public sealed class DocumentViewTests : IDisposable
 
         text.LinkActivated!(text.Links[0].Target);
 
-        Assert.Equal("https://example.com/", Assert.Single(_started).FileName);
+        Assert.Equal(["https://example.com/"], Assert.Single(_started).ArgumentList);
     }
 
     [AvaloniaFact]

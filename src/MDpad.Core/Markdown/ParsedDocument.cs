@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Markdig;
 using Markdig.Syntax;
 
 namespace MDpad.Core.Markdown;
@@ -10,6 +11,8 @@ public sealed record BlockInfo(string Key, int StartLine, int EndLine);
 public sealed class ParsedDocument
 {
     public const string NestedTooDeeplyWarning = "This document is nested too deeply to render; showing its source.";
+
+    public const string ParseFailedWarning = "This document could not be parsed; showing its source.";
 
     private ParsedDocument(string source, MarkdownDocument ast, IReadOnlyList<BlockInfo> blocks, string? parseWarning)
     {
@@ -29,20 +32,28 @@ public sealed class ParsedDocument
     /// <summary>Null normally; set when parsing fell back to showing the raw source as a code block.</summary>
     public string? ParseWarning { get; }
 
-    /// <summary>Parses <paramref name="source"/>; never throws for Markdig's nesting-depth limit.</summary>
-    public static ParsedDocument Parse(string source)
+    /// <summary>Parses <paramref name="source"/>. Never throws: when Markdig fails (for example at its nesting-depth
+    /// limit), the source is shown as one code block and <see cref="ParseWarning"/> says why.</summary>
+    public static ParsedDocument Parse(string source) => Parse(source, MarkdownPipelineFactory.Create());
+
+    /// <summary><see cref="Parse(string)"/> with another pipeline (a test hook).</summary>
+    internal static ParsedDocument Parse(string source, MarkdownPipeline pipeline)
     {
         var lineStarts = ComputeLineStarts(source);
         MarkdownDocument ast;
         try
         {
-            ast = Markdig.Markdown.Parse(source, MarkdownPipelineFactory.Create());
+            ast = Markdig.Markdown.Parse(source, pipeline);
         }
-        // Intentionally falls back for any ArgumentException from Markdig (its depth-limit error is one),
-        // because a parse must never crash the app.
+        // Markdig's depth-limit error is an ArgumentException.
         catch (ArgumentException)
         {
-            return Fallback(source, lineStarts);
+            return Fallback(source, lineStarts, NestedTooDeeplyWarning);
+        }
+        // Deliberately catches everything else too: a parse must never crash the app or be dropped silently.
+        catch (Exception)
+        {
+            return Fallback(source, lineStarts, ParseFailedWarning);
         }
 
         var blocks = new List<BlockInfo>(ast.Count);
@@ -57,7 +68,7 @@ public sealed class ParsedDocument
         return new ParsedDocument(source, ast, blocks, null);
     }
 
-    private static ParsedDocument Fallback(string source, int[] lineStarts)
+    private static ParsedDocument Fallback(string source, int[] lineStarts, string warning)
     {
         var longestRun = 0;
         var run = 0;
@@ -70,7 +81,7 @@ public sealed class ParsedDocument
         var fence = new string('`', Math.Max(3, longestRun + 1));
         var ast = Markdig.Markdown.Parse(fence + "\n" + source + "\n" + fence, MarkdownPipelineFactory.Create());
         var info = new BlockInfo(KeyOf(nameof(FencedCodeBlock), source), 0, lineStarts.Length - 1);
-        return new ParsedDocument(source, ast, [info], NestedTooDeeplyWarning);
+        return new ParsedDocument(source, ast, [info], warning);
     }
 
     private static string KeyOf(string typeName, string text) =>

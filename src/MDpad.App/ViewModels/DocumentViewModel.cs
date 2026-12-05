@@ -24,7 +24,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
     private readonly DocumentServices _services;
     private readonly string? _untitledName;
-    private readonly LatestOnlyScheduler<string, ParsedDocument> _parser;
+    /// <summary>Parses text snapshots: the text is built on the worker, never on the UI thread per keystroke.</summary>
+    private readonly LatestOnlyScheduler<ITextSource, ParsedDocument> _parser;
     private FileChangeMonitor? _monitor;
 
     // The encoding the user chose via Reopen with Encoding; reloads keep honouring it.
@@ -44,8 +45,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         ViewMode = viewMode;
         Encoding = TextEncodingInfo.Utf8NoBom;
         LineEnding = OperatingSystem.IsWindows() ? LineEndingStyle.CrLf : LineEndingStyle.Lf;
-        _parser = new LatestOnlyScheduler<string, ParsedDocument>(
-            (text, _) => ParsedDocument.Parse(text),
+        _parser = new LatestOnlyScheduler<ITextSource, ParsedDocument>(
+            (snapshot, _) => ParsedDocument.Parse(snapshot.Text),
             parsed => Parsed = parsed,
             ParseDebounce,
             TimeProvider.System,
@@ -142,22 +143,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
         SavedAs?.Invoke(this, FilePath!);
         return true;
-    }
-
-    /// <summary>Returns true when the document may be closed (clean, saved, or changes discarded).</summary>
-    public async Task<bool> ConfirmCloseAsync()
-    {
-        if (!IsDirty)
-        {
-            return true;
-        }
-
-        return await _services.Dialogs.AskSaveChangesAsync(DisplayName) switch
-        {
-            SaveChoice.Save => await SaveAsync(),
-            SaveChoice.DontSave => true,
-            _ => false,
-        };
     }
 
     /// <summary>Replaces the text with the file's content on disk, discarding unsaved edits.</summary>
@@ -317,7 +302,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         CaretLine = Math.Clamp(line, 1, Document.LineCount);
         CaretColumn = Math.Clamp(column, 1, Document.GetLineByNumber(CaretLine).Length + 1);
         MarkSaved(loaded.Text);
-        _parser.SubmitNow(loaded.Text);
+        _parser.SubmitNow(new StringTextSource(loaded.Text));
         ContentReplaced?.Invoke(this, EventArgs.Empty);
     }
 
@@ -396,7 +381,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     private void OnTextChanged(object? sender, EventArgs e)
     {
         UpdateDirty();
-        _parser.Submit(Document.Text);
+        _parser.Submit(Document.CreateSnapshot());
     }
 
     private void MarkSaved(string text)

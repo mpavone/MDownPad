@@ -2,4 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Markdig" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MDpad.Core.Tests" />
+  </ItemGroup>
 </Project>

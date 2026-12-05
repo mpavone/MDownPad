@@ -39,6 +39,12 @@
       <TextBlock Text="This file no longer exists on disk." />
     </Border>
 
+    <!-- Shown while the preview falls back to the raw source (the parse failed, e.g. nesting too deep). -->
+    <Border x:Name="ParseWarningBar" Classes="doc-bar" DockPanel.Dock="Top"
+            IsVisible="{Binding Parsed.ParseWarning, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+      <TextBlock Text="{Binding Parsed.ParseWarning}" />
+    </Border>
+
     <!-- Shown for links to non-Markdown local files: they are never opened, only offered for revealing. -->
     <Border x:Name="LinkNotice" Classes="doc-bar" DockPanel.Dock="Top" IsVisible="False"
             Background="{DynamicResource MdMutedBackgroundBrush}">

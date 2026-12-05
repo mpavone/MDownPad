@@ -27,12 +27,16 @@ public static class ExternalChangePolicy
 /// be stable across two reads before <see cref="Changed"/> is raised (on a thread-pool thread).
 /// When the path is a symbolic link, the link's target is what is stamped and watched (the link itself is
 /// watched too, so retargeting it counts as a change and the new target is watched from then on).
+/// While the file is missing, or after a watcher reported an error, the watchers are re-created periodically
+/// (a watcher whose directory was deleted never reports again); once the file is back it is checked as usual.
 /// <see cref="Changed"/> is raised while an internal lock is held so it can never fire after
 /// <see cref="Dispose"/> returns. Handlers must therefore be quick, must not throw, and must marshal
 /// to the UI thread asynchronously (for example Dispatcher.Post, never Invoke) to avoid cross-thread deadlock.
 /// </summary>
 public sealed class FileChangeMonitor : IDisposable
 {
+    internal static readonly TimeSpan DefaultRecoveryInterval = TimeSpan.FromSeconds(2);
+
     private static readonly TimeSpan SettleProbe = TimeSpan.FromMilliseconds(50);
 
     private static readonly StringComparison PathComparison =
@@ -42,6 +46,8 @@ public sealed class FileChangeMonitor : IDisposable
     private readonly string _path;
     private readonly TimeSpan _settleDelay;
     private readonly Timer _timer;
+    private readonly TimeSpan _recoveryInterval;
+    private readonly Timer _recoveryTimer;
 
     /// <summary>The file <see cref="_path"/> resolved to when the watchers were created.</summary>
     private string _target;
@@ -49,17 +55,26 @@ public sealed class FileChangeMonitor : IDisposable
     private List<FileSystemWatcher> _watchers = [];
     private FileStamp? _known;
     private bool _callbackRunning;
+    private bool _recovering;
     private bool _disposed;
 
     /// <exception cref="ArgumentException">The directory of <paramref name="path"/> is invalid.</exception>
     /// <exception cref="IOException">The directory does not exist or cannot be watched; callers should degrade gracefully.</exception>
     public FileChangeMonitor(string path, FileStamp? knownStamp, TimeSpan settleDelay)
+        : this(path, knownStamp, settleDelay, DefaultRecoveryInterval)
     {
+    }
+
+    /// <summary>As the public constructor, with how often to look for a missing file or directory (a test hook).</summary>
+    internal FileChangeMonitor(string path, FileStamp? knownStamp, TimeSpan settleDelay, TimeSpan recoveryInterval)
+    {
+        _recoveryInterval = recoveryInterval;
         _path = Path.GetFullPath(path);
         _target = PathIdentity.Resolve(_path);
         _known = knownStamp;
         _settleDelay = settleDelay;
         _timer = new Timer(OnTimer, null, Timeout.Infinite, Timeout.Infinite);
+        _recoveryTimer = new Timer(OnRecoveryTimer, null, Timeout.Infinite, Timeout.Infinite);
         try
         {
             foreach (var file in WatchedFiles(_target))
@@ -71,6 +86,7 @@ public sealed class FileChangeMonitor : IDisposable
         {
             DisposeAll(_watchers);
             _timer.Dispose();
+            _recoveryTimer.Dispose();
             throw;
         }
     }
@@ -103,6 +119,7 @@ public sealed class FileChangeMonitor : IDisposable
 
         DisposeAll(watchers);
         _timer.Dispose();
+        _recoveryTimer.Dispose();
     }
 
     private static void DisposeAll(List<FileSystemWatcher> watchers)
@@ -137,7 +154,11 @@ public sealed class FileChangeMonitor : IDisposable
                     Arm();
                 }
             };
-            watcher.Error += (_, _) => Arm();
+            watcher.Error += (_, _) =>
+            {
+                Arm();
+                StartRecovery();
+            };
             watcher.EnableRaisingEvents = true;
             return watcher;
         }
@@ -149,13 +170,24 @@ public sealed class FileChangeMonitor : IDisposable
     }
 
     /// <summary>Watches <paramref name="target"/> (and the link location) instead of the previous target. Best
-    /// effort: a location that cannot be watched now is skipped. Call with <see cref="_gate"/> held.</summary>
+    /// effort: a location that cannot be watched now is skipped and retried later. Call with <see cref="_gate"/> held.</summary>
     private void Retarget(string target)
+    {
+        _target = target;
+        if (!RecreateWatchers(target))
+        {
+            StartRecovery();
+        }
+    }
+
+    /// <summary>Replaces every watcher; returns false when a location could not be watched. Call with
+    /// <see cref="_gate"/> held.</summary>
+    private bool RecreateWatchers(string target)
     {
         DisposeAll(_watchers);
         _watchers = [];
-        _target = target;
-        foreach (var file in WatchedFiles(target))
+        var files = WatchedFiles(target);
+        foreach (var file in files)
         {
             try
             {
@@ -163,8 +195,52 @@ public sealed class FileChangeMonitor : IDisposable
             }
             catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
             {
-                // Not watchable now (e.g. the new target's directory does not exist).
+                // Not watchable now (e.g. the directory does not exist).
             }
+        }
+
+        return _watchers.Count == files.Length;
+    }
+
+    /// <summary>Starts re-creating the watchers every recovery interval (until the file exists and is watched).</summary>
+    private void StartRecovery()
+    {
+        lock (_gate)
+        {
+            if (!_disposed && !_recovering)
+            {
+                _recovering = true;
+                _recoveryTimer.Change(_recoveryInterval, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    private void OnRecoveryTimer(object? state)
+    {
+        var target = PathIdentity.Resolve(_path);
+        var exists = DocumentFileService.GetStamp(_path) is not null;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            // _target is left alone so a retargeted link is still reported by the next check.
+            if (RecreateWatchers(target) && exists)
+            {
+                _recovering = false;
+            }
+            else
+            {
+                _recoveryTimer.Change(_recoveryInterval, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        if (exists)
+        {
+            // Changes made while nothing was watching are found by the usual stamp check.
+            Arm();
         }
     }
 
@@ -225,6 +301,11 @@ public sealed class FileChangeMonitor : IDisposable
                 else if (second == _known)
                 {
                     return;
+                }
+
+                if (second is null)
+                {
+                    StartRecovery();
                 }
 
                 _known = second;

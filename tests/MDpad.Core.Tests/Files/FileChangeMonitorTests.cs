@@ -17,9 +17,10 @@ public sealed class FileChangeMonitorTests : IDisposable
 
     private string P(string name) => Path.Combine(_dir, name);
 
-    private FileChangeMonitor Watch(string path)
+    private FileChangeMonitor Watch(string path, TimeSpan? recoveryInterval = null)
     {
-        var monitor = new FileChangeMonitor(path, DocumentFileService.GetStamp(path), Settle);
+        var monitor = new FileChangeMonitor(
+            path, DocumentFileService.GetStamp(path), Settle, recoveryInterval ?? FileChangeMonitor.DefaultRecoveryInterval);
         monitor.Changed += kind =>
         {
             lock (_events)
@@ -171,6 +172,28 @@ public sealed class FileChangeMonitorTests : IDisposable
         File.WriteAllText(second, "second target, edited");
         Assert.True(await NextEvent());
         Assert.Equal(new[] { ExternalChangeKind.Modified, ExternalChangeKind.Modified }, Events());
+    }
+
+    [Fact]
+    public async Task DirectoryDeletedAndRecreated_WatchingResumes()
+    {
+        var dir = Directory.CreateDirectory(P("sub")).FullName;
+        var path = Path.Combine(dir, "a.md");
+        File.WriteAllText(path, "one");
+        using var monitor = Watch(path, recoveryInterval: TimeSpan.FromMilliseconds(200));
+
+        Directory.Delete(dir, recursive: true);
+        Assert.True(await NextEvent());
+
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(path, "back again");
+        Assert.True(await NextEvent());
+
+        // The watcher was re-created: later edits are seen too.
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        File.WriteAllText(path, "edited once more after coming back");
+        Assert.True(await NextEvent());
+        Assert.Equal(new[] { ExternalChangeKind.Deleted, ExternalChangeKind.Modified, ExternalChangeKind.Modified }, Events());
     }
 
     [Fact]

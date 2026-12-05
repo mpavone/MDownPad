@@ -453,6 +453,29 @@ public sealed class TabsTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task ConfirmCloseWindow_WhileAnotherConfirmationIsOpen_ActivatesTheWindowAsking()
+    {
+        var first = _workspace.CreateWindow();
+        first.NewTab();
+        first.ActiveTab!.Document.Insert(0, "draft");
+        var second = _workspace.CreateWindow();
+        second.NewTab();
+        second.ActiveTab!.Document.Insert(0, "other");
+        _workspace.LastActiveWindow = first;
+        var pending = new TaskCompletionSource<SaveChoice>();
+        _dialogs.PendingSaveChoice = pending;
+        var firstClosing = first.ConfirmCloseWindowAsync();
+
+        _workspace.LastActiveWindow = second;
+        Assert.False(await second.ConfirmCloseWindowAsync());
+
+        Assert.Equal([first], _activated);
+        Assert.Single(_dialogs.Calls);
+        pending.SetResult(SaveChoice.Cancel);
+        Assert.False(await firstClosing);
+    }
+
+    [AvaloniaFact]
     public async Task ConfirmCloseWindow_TwoDirty_AsksSaveAllWithBothNames()
     {
         var window = WindowWithFiles("a.md", "b.md", "c.md");

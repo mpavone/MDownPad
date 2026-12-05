@@ -13,6 +13,10 @@ public sealed class Workspace
 {
     private bool _confirming;
 
+    /// <summary>The window the dialogs of the confirmation in progress belong to (the last active one when it
+    /// started).</summary>
+    private MainWindowViewModel? _confirmingWindow;
+
     public Workspace(DocumentServices services, AppSettings settings)
     {
         Services = services;
@@ -122,16 +126,28 @@ public sealed class Workspace
     /// about again. Only documents the user chose to discard may be closed while dirty. The caller must close
     /// exactly <paramref name="documents"/>() right after a true result, without awaiting in between.
     /// Only one confirmation runs at a time (dialogs owned by one window leave the other windows usable): while one
-    /// is in progress, another one is refused (false) unless none of its documents is dirty.
+    /// is in progress, another one is refused (false) unless none of its documents is dirty; a refusal brings the
+    /// window showing the open dialog to the front, so the user sees what is pending.
     /// </summary>
     internal async Task<bool> ConfirmDiscardAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
     {
         if (_confirming)
         {
-            return !documents().Any(d => d.IsDirty);
+            if (!documents().Any(d => d.IsDirty))
+            {
+                return true;
+            }
+
+            if (_confirmingWindow is { } asking && Windows.Contains(asking))
+            {
+                RequestActivate(asking);
+            }
+
+            return false;
         }
 
         _confirming = true;
+        _confirmingWindow = LastActiveWindow;
         try
         {
             return await AskAboutDirtyAsync(documents);
@@ -139,6 +155,7 @@ public sealed class Workspace
         finally
         {
             _confirming = false;
+            _confirmingWindow = null;
         }
     }
 

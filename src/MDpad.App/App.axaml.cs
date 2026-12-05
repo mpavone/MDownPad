@@ -61,8 +61,9 @@ public partial class App : Application
                     view.Show();
                 }
             };
-            // A change queued just before the last window closed is still written; later launches are no longer
-            // acknowledged once the UI is going away.
+            // Later launches are no longer acknowledged once the last window is closing (or, at the latest, on exit).
+            Startup.StopServerWithLastWindow(workspace, StopInstanceServer);
+            // A change queued just before the last window closed is still written.
             desktop.Exit += (_, _) =>
             {
                 services.FlushSettings();

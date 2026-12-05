@@ -101,6 +101,21 @@ public sealed class ParsedDocumentTests
     }
 
     [Fact]
+    public void Parse_PipelineThrowsAnyException_FallsBackToSourceWithWarning()
+    {
+        var builder = new Markdig.MarkdownPipelineBuilder();
+        builder.DocumentProcessed += _ => throw new InvalidOperationException("boom");
+        const string source = "# Title\n\ntext";
+
+        var doc = ParsedDocument.Parse(source, builder.Build());
+
+        Assert.Equal(source, doc.Source);
+        Assert.Equal(ParsedDocument.ParseFailedWarning, doc.ParseWarning);
+        var code = Assert.IsType<FencedCodeBlock>(Assert.Single(doc.Ast));
+        Assert.Equal(source, code.Lines.ToString());
+    }
+
+    [Fact]
     public void Parse_FallbackWithBacktickRun_UsesLongerFence()
     {
         var source = new string('>', 500) + " deep\n`````\nafter";

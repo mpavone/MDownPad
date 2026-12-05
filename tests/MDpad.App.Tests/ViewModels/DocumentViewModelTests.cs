@@ -270,21 +270,6 @@ public sealed class DocumentViewModelTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task SaveThenUndoThenEdit_ConfirmCloseAsks()
-    {
-        var vm = Open(WriteText("doc.md", "hello"));
-        vm.Document.Insert(5, "!");
-        Assert.True(await vm.SaveAsync());
-        vm.Document.UndoStack.Undo();
-        vm.Document.Insert(5, "?");
-        _dialogs.SaveChoices.Enqueue(SaveChoice.Cancel);
-
-        Assert.False(await vm.ConfirmCloseAsync());
-
-        Assert.Equal(["AskSaveChanges:doc.md"], _dialogs.Calls);
-    }
-
-    [AvaloniaFact]
     public async Task SaveThenUndoThenEdit_ExternalChangeAsks()
     {
         var path = WriteText("doc.md", "hello");
@@ -298,6 +283,25 @@ public sealed class DocumentViewModelTests : IDisposable
         WaitUntil(() => vm.HasExternalChangePending);
 
         Assert.Equal("hello?", vm.Document.Text);
+    }
+
+    [AvaloniaFact]
+    public void Typing_InLargeDocument_DoesNotCopyTheWholeTextPerKeystroke()
+    {
+        var vm = Open(WriteText("big.md", new string('x', 1_000_000)));
+        vm.Document.Insert(0, "warm-up");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10; i++)
+        {
+            vm.Document.Insert(i, "a");
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Building Document.Text would allocate 2 MB per keystroke; the parse must read a snapshot off the UI thread.
+        Assert.True(allocated < 1_000_000, $"Allocated {allocated} bytes on the UI thread for 10 keystrokes.");
+        WaitUntil(() => vm.Parsed?.Source.StartsWith("aaaaaaaaaawarm-up", StringComparison.Ordinal) == true);
     }
 
     [AvaloniaFact]
@@ -477,55 +481,6 @@ public sealed class DocumentViewModelTests : IDisposable
 
         Assert.False(vm.HasExternalChangePending);
         Assert.Equal(0, replaced);
-    }
-
-    [AvaloniaFact]
-    public async Task ConfirmClose_Clean_ReturnsTrueWithoutAsking()
-    {
-        var vm = Open(WriteText("doc.md", "hello"));
-
-        Assert.True(await vm.ConfirmCloseAsync());
-
-        Assert.Empty(_dialogs.Calls);
-    }
-
-    [AvaloniaFact]
-    public async Task ConfirmClose_Dirty_Cancel_ReturnsFalse()
-    {
-        var vm = Open(WriteText("doc.md", "hello"));
-        vm.Document.Insert(5, "!");
-        _dialogs.SaveChoices.Enqueue(SaveChoice.Cancel);
-
-        Assert.False(await vm.ConfirmCloseAsync());
-
-        Assert.Equal(["AskSaveChanges:doc.md"], _dialogs.Calls);
-        Assert.True(vm.IsDirty);
-    }
-
-    [AvaloniaFact]
-    public async Task ConfirmClose_Dirty_DontSave_ReturnsTrue()
-    {
-        var path = WriteText("doc.md", "hello");
-        var vm = Open(path);
-        vm.Document.Insert(5, "!");
-        _dialogs.SaveChoices.Enqueue(SaveChoice.DontSave);
-
-        Assert.True(await vm.ConfirmCloseAsync());
-
-        Assert.Equal("hello", File.ReadAllText(path));
-    }
-
-    [AvaloniaFact]
-    public async Task ConfirmClose_Dirty_Save_SavesAndReturnsTrue()
-    {
-        var path = WriteText("doc.md", "hello");
-        var vm = Open(path);
-        vm.Document.Insert(5, "!");
-        _dialogs.SaveChoices.Enqueue(SaveChoice.Save);
-
-        Assert.True(await vm.ConfirmCloseAsync());
-
-        Assert.Equal("hello!", File.ReadAllText(path));
     }
 
     [AvaloniaFact]

@@ -23,10 +23,17 @@ public static class Startup
     /// The channel name of the current user. <see cref="InstanceChannel.PipeName"/> hashes the user name; the
     /// channel itself is created with <c>PipeOptions.CurrentUserOnly</c> (an owner-only ACL on Windows, a peer
     /// uid check on Unix), so another user's process never talks to this one even if the names collided. On
-    /// Windows the domain is part of the name (pipe names are machine-wide there).
+    /// Windows the domain and the session id are part of the name (pipe names are machine-wide there, and the same
+    /// user may be signed in to several sessions, e.g. over Remote Desktop: each gets its own instance).
     /// </summary>
-    public static string PipeNameForCurrentUser() => InstanceChannel.PipeName(
-        OperatingSystem.IsWindows() ? $@"{Environment.UserDomainName}\{Environment.UserName}" : Environment.UserName);
+    public static string PipeNameForCurrentUser()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        return PipeNameFor(OperatingSystem.IsWindows(), Environment.UserDomainName, Environment.UserName, process.SessionId);
+    }
+
+    internal static string PipeNameFor(bool windows, string domain, string user, int sessionId) =>
+        InstanceChannel.PipeName(windows ? $@"{domain}\{user}\session-{sessionId}" : user);
 
     /// <summary>Drops blank arguments and makes the others full paths against the current directory. An argument
     /// that is no path at all (only possible with an embedded NUL) is dropped too, so it cannot make a hand-off
@@ -121,6 +128,19 @@ public static class Startup
             // Best-effort: the process is exiting anyway.
         }
     }
+
+    /// <summary>Calls <paramref name="stopServer"/> once the workspace's last window is removed (the user confirmed
+    /// closing it, so the app is about to exit): a launch forwarded after that would be acknowledged and then lost.
+    /// </summary>
+    internal static void StopServerWithLastWindow(Workspace workspace, Action stopServer) =>
+        workspace.Windows.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove
+                && workspace.Windows.Count == 0)
+            {
+                stopServer();
+            }
+        };
 
     /// <summary>Opens forwarded paths as tabs (in the most recently active window) and brings that window to the
     /// front; without paths it only brings it to the front. Must run on the UI thread.</summary>

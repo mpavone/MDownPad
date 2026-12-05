@@ -19,13 +19,39 @@ public class PlatformLauncherTests
     [InlineData("https://example.com/a?b=c")]
     [InlineData("http://example.com")]
     [InlineData("mailto:someone@example.com")]
-    public void OpenUri_AllowedScheme_StartsWithShellExecute(string uri)
+    public void OpenUri_Windows_AllowedScheme_StartsWithShellExecute(string uri)
     {
-        Launcher(HostOs.Linux).OpenUri(new Uri(uri));
+        Launcher(HostOs.Windows).OpenUri(new Uri(uri));
 
         var info = Assert.Single(_started);
         Assert.True(info.UseShellExecute);
         Assert.Equal(new Uri(uri).AbsoluteUri, info.FileName);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a?b=c&d=$(id)")]
+    [InlineData("http://example.com")]
+    [InlineData("mailto:someone@example.com")]
+    public void OpenUri_Linux_AllowedScheme_StartsAbsoluteXdgOpenWithArgumentList(string uri)
+    {
+        Launcher(HostOs.Linux).OpenUri(new Uri(uri));
+
+        var info = Assert.Single(_started);
+        Assert.False(info.UseShellExecute);
+        Assert.Equal("/opt/tools/xdg-open", info.FileName);
+        Assert.Equal([new Uri(uri).AbsoluteUri], info.ArgumentList);
+        Assert.Equal(string.Empty, info.Arguments);
+    }
+
+    [Fact]
+    public void OpenUri_Linux_XdgOpenMissing_DoesNothing()
+    {
+        _existingFiles.Clear();
+        _searchPath = "bin";
+
+        Launcher(HostOs.Linux).OpenUri(new Uri("https://example.com"));
+
+        Assert.Empty(_started);
     }
 
     [Theory]

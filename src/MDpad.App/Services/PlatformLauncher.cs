@@ -53,7 +53,22 @@ public sealed class PlatformLauncher
             return;
         }
 
-        TryStart(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        if (_os != HostOs.Linux)
+        {
+            TryStart(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            return;
+        }
+
+        // On Linux, shell-execute would look xdg-open up via PATH (see RevealInFileManager for why helpers are
+        // started by absolute path only).
+        if (FindXdgOpen() is not { } xdgOpen)
+        {
+            return;
+        }
+
+        var info = new ProcessStartInfo(xdgOpen) { UseShellExecute = false };
+        info.ArgumentList.Add(uri.AbsoluteUri);
+        TryStart(info);
     }
 
     /// <summary>Shows a local file in the system file manager (Linux: opens its folder). Never opens the file itself.</summary>
