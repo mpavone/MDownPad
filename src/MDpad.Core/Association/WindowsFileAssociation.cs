@@ -69,13 +69,18 @@ public sealed class WindowsFileAssociation(
             var earlier = ReadRecord();
             hadRecord = earlier is not null;
 
+            // Read every merged default before the first write: writing creates HKCU keys, which could change
+            // what the merged HKCR view reports.
+            var mergedDefaults = MarkdownTypes.Extensions.Select(shell.GetMergedClassDefault).ToList();
+
             WriteProgIdPaths(includeName: true);
-            foreach (var ext in MarkdownTypes.Extensions)
+            for (var i = 0; i < MarkdownTypes.Extensions.Count; i++)
             {
+                var ext = MarkdownTypes.Extensions[i];
                 registry.SetString(ExtensionKey(ext) + @"\OpenWithProgids", ProgId, "");
 
                 // Never shadow a default another app has (HKCU or HKLM); our own ProgID counts as ours.
-                var merged = shell.GetMergedClassDefault(ext);
+                var merged = mergedDefaults[i];
                 if (string.IsNullOrEmpty(merged) || string.Equals(merged, ProgId, StringComparison.OrdinalIgnoreCase))
                 {
                     registry.SetString(ExtensionKey(ext), "", ProgId);

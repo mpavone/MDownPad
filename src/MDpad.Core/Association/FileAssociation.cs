@@ -1,3 +1,5 @@
+using MDpad.Core.Association.Windows;
+
 namespace MDpad.Core.Association;
 
 /// <summary>Entry points for file association.</summary>
@@ -42,6 +44,11 @@ public static class FileAssociation
                     File.Exists,
                     iconPng);
             }
+        }
+
+        if (OperatingSystem.IsWindows() && IsUsableExecutablePath(processPath))
+        {
+            return new WindowsFileAssociation(processPath!, new RegistryUserRegistry(), new WindowsShell(), File.Exists);
         }
 
         return new UnavailableFileAssociation();

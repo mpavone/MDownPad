@@ -22,8 +22,12 @@ internal sealed class FakeWindowsShell(FakeUserRegistry? userRegistry = null) : 
 
     public List<(nint Owner, string Extension)> OpenWithCalls { get; } = [];
 
+    /// <summary>Called with the extension at the start of every <see cref="GetMergedClassDefault"/>.</summary>
+    public Action<string>? OnGetMergedClassDefault { get; set; }
+
     public string? GetMergedClassDefault(string extension)
     {
+        OnGetMergedClassDefault?.Invoke(extension);
         var user = UserRegistry?.GetString(@"Software\Classes\" + extension, "");
         return !string.IsNullOrEmpty(user) ? user : MachineDefaults.GetValueOrDefault(extension);
     }

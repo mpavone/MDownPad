@@ -92,6 +92,19 @@ public sealed class WindowsFileAssociationTests
     }
 
     [Fact]
+    public void Enable_ReadsAllMergedDefaultsBeforeAnyWrite()
+    {
+        var writesAtRead = new List<(string Extension, int Writes)>();
+        var before = _registry.TotalWrites;
+        _shell.OnGetMergedClassDefault = ext => writesAtRead.Add((ext, _registry.TotalWrites - before));
+
+        Create().Enable();
+
+        Assert.Equal(MarkdownTypes.Extensions, writesAtRead.Select(r => r.Extension));
+        Assert.All(writesAtRead, r => Assert.Equal(0, r.Writes));
+    }
+
+    [Fact]
     public void Enable_UserDefaultFromOtherApp_NotOverwritten()
     {
         _registry.SetString(@"Software\Classes\.md", "", "Other.md");

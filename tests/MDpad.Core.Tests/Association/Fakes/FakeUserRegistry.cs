@@ -12,6 +12,9 @@ internal sealed class FakeUserRegistry : IUserRegistry
     private int _writes;
     private int? _throwOnWrite;
 
+    /// <summary>Mutating calls (set or delete) made since construction; arming does not reset it.</summary>
+    public int TotalWrites { get; private set; }
+
     /// <summary>When true, every read throws.</summary>
     public bool ThrowOnRead { get; set; }
 
@@ -124,6 +127,7 @@ internal sealed class FakeUserRegistry : IUserRegistry
 
     private void Write()
     {
+        TotalWrites++;
         _writes++;
         if (_writes == _throwOnWrite)
         {
