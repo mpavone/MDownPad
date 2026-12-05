@@ -25,13 +25,18 @@ internal sealed class FakeProcessRunner : IProcessRunner
     /// <summary>When set, <c>xdg-mime query default</c> prints this instead of reading mimeapps.list.</summary>
     public string? XdgMimeQueryOverride { get; set; }
 
+    /// <summary>Runs before each call is answered, e.g. to simulate another program editing a list meanwhile.</summary>
+    public Action<Call>? BeforeRun { get; set; }
+
     public ProcessResult Run(
         string fileName,
         IReadOnlyList<string> arguments,
         IReadOnlyDictionary<string, string>? environment,
         TimeSpan timeout)
     {
-        Calls.Add(new Call(fileName, arguments.ToArray(), environment, timeout));
+        var call = new Call(fileName, arguments.ToArray(), environment, timeout);
+        Calls.Add(call);
+        BeforeRun?.Invoke(call);
         if (!fileName.EndsWith("/xdg-mime", StringComparison.Ordinal))
         {
             return new ProcessResult(0, string.Empty);

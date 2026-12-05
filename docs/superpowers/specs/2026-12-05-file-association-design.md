@@ -122,7 +122,7 @@ Any copy of MDpad can read this record, and use it to repair or disable. The rec
 5. **Set the default:** run `xdg-mime default io.github.mdpad.MDpad.desktop text/markdown text/x-markdown`. Then run `update-desktop-database $XDG_DATA_HOME/applications` if it is available. Helpers are started by absolute path with `ArgumentList` (same hardening as Reveal).
 6. **Desktop-specific lists:** if a desktop-specific list has its own entry for these types, it takes precedence over `mimeapps.list`. Update MDpad's entry there too, so the change is not silently overridden.
 7. **Without `xdg-mime`:** edit `[Default Applications]` in `$XDG_CONFIG_HOME/mimeapps.list` directly, preserving the rest of the file.
-8. **Verify** with `xdg-mime query default text/markdown`, or by reading the lists. If another setting still wins (e.g. a system-wide list), undo the enable like any other failure (lists back byte for byte, created files removed, no record) and report "Another setting overrides the default application for Markdown files."
+8. **Verify** by reading the user-level lists MDpad manages, in precedence order (desktop-specific lists, then `mimeapps.list`): for each Markdown MIME type the first entry must name MDpad. `xdg-mime query default` is at most an extra signal, because on KDE and LXQt it reads a desktop cache that is rebuilt later. If the check fails, undo the enable like any other failure (lists back byte for byte, created files removed, no record) and report "The default application for Markdown files could not be set."
 9. **Hand-made `mdpad.desktop`:** if the README's manual `mdpad.desktop` was the default, it simply stops being the default. It is left in place.
 
 ### 5.6 Reading the current state

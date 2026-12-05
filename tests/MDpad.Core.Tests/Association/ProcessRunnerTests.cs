@@ -45,6 +45,19 @@ public sealed class ProcessRunnerTests
     }
 
     [Fact]
+    public void Child_exiting_near_the_timeout_still_gets_a_grace_period_for_stdout()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+
+        // The shell exits about 0.3 s before the timeout; a grandchild writes and closes stdout 0.35 s after
+        // that, inside the 0.5 s grace period but past the timeout itself.
+        var result = new ProcessRunner().Run(
+            "/bin/sh", ["-c", "(sleep 2.05; echo late) & sleep 1.7"], null, TimeSpan.FromSeconds(2));
+
+        Assert.Equal(new ProcessResult(0, "late\n"), result);
+    }
+
+    [Fact]
     public void Missing_file_returns_minus_one()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");

@@ -20,6 +20,8 @@ public interface IProcessRunner
 /// <summary>Starts processes directly (no shell), capturing standard output and discarding standard error.</summary>
 public sealed class ProcessRunner : IProcessRunner
 {
+    private static readonly TimeSpan OutputGrace = TimeSpan.FromMilliseconds(500);
+
     /// <inheritdoc />
     public ProcessResult Run(
         string fileName,
@@ -66,10 +68,12 @@ public sealed class ProcessRunner : IProcessRunner
             }
 
             // Stdout ends only when every writer closes it: a background grandchild that inherited the pipe can
-            // keep it open long after the child exits, so the read gets only the time left.
+            // keep it open long after the child exits, so the read gets the time left, but at least a short grace
+            // period so a child exiting just before the timeout still has its output read.
             var remaining = timeout - watch.Elapsed;
+            var window = remaining > OutputGrace ? remaining : OutputGrace;
             // The wait handle never throws; a faulted read surfaces from GetResult as an IOException below.
-            if (!((IAsyncResult)output).AsyncWaitHandle.WaitOne(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero))
+            if (!((IAsyncResult)output).AsyncWaitHandle.WaitOne(window))
             {
                 return new ProcessResult(-1, string.Empty);
             }

@@ -18,7 +18,7 @@ public sealed class LinuxFileAssociation(
     private static readonly TimeSpan HelperTimeout = TimeSpan.FromSeconds(10);
     private const string MainListName = "mimeapps.list";
 
-    private const string OverriddenError = "Another setting overrides the default application for Markdown files.";
+    private const string NotSetError = "The default application for Markdown files could not be set.";
 
     private string ApplicationsDir => Path.Combine(paths.DataHome, "applications");
 
@@ -121,7 +121,7 @@ public sealed class LinuxFileAssociation(
             createdDesktop = !File.Exists(DesktopFilePath);
             WriteAtomic(DesktopFilePath, DesktopEntry.Build(exePath));
 
-            // 3. Helpers. Whatever xdg-mime did (or if it is missing or fails), step 4 makes sure mimeapps.list
+            // 3. xdg-mime. Whatever it did (or if it is missing or fails), step 4 makes sure mimeapps.list
             // names MDpad.
             var xdgMime = Tool("xdg-mime");
             if (xdgMime is not null)
@@ -129,8 +129,6 @@ public sealed class LinuxFileAssociation(
                 runner.Run(
                     xdgMime, ["default", DesktopEntry.DesktopId, .. MarkdownTypes.MimeTypes], HelperEnvironment, HelperTimeout);
             }
-
-            UpdateDesktopDatabase();
 
             // 4. mimeapps.list always names MDpad; a desktop-specific entry that would still override it is
             // updated too.
@@ -151,11 +149,15 @@ public sealed class LinuxFileAssociation(
                 WriteListIfChanged(list, text, parsed.ToString(), bom);
             }
 
-            // 5. Verify (§5.5 step 8): a setting MDpad does not own (e.g. a system-wide desktop list) may still win.
-            if (EffectiveDefault() != DesktopEntry.DesktopId)
+            UpdateDesktopDatabase();
+
+            // 5. Verify (§5.5 step 8) from the user's lists, which take precedence over every system default.
+            // xdg-mime query is not asked: on KDE and LXQt it reads a desktop cache that is rebuilt later, so
+            // right after an enable it can still name the previous app.
+            if (MarkdownTypes.MimeTypes.Any(m => UserListDefault(m) != DesktopEntry.DesktopId))
             {
                 RollBack(listBytes, createdDesktop, createdIcon);
-                return new AssociationResult(AssociationOutcome.Failed, OverriddenError);
+                return new AssociationResult(AssociationOutcome.Failed, NotSetError);
             }
 
             // 6. Record last: it exists only when the association is complete.
@@ -379,23 +381,38 @@ public sealed class LinuxFileAssociation(
         return result;
     }
 
-    // Desktop-specific lists first, as they take precedence over mimeapps.list.
+    // The user's lists decide; xdg-mime query only reveals a system default when none of them has an entry
+    // (it may read a stale desktop cache, see Enable step 5).
     private string? EffectiveDefault()
     {
+        var mime = MarkdownTypes.MimeTypes[0];
+        var fromLists = UserListDefault(mime);
+        if (fromLists is not null)
+        {
+            return fromLists;
+        }
+
         var xdgMime = Tool("xdg-mime");
         if (xdgMime is not null)
         {
-            var result = runner.Run(xdgMime, ["query", "default", MarkdownTypes.MimeTypes[0]], HelperEnvironment, HelperTimeout);
+            var result = runner.Run(xdgMime, ["query", "default", mime], HelperEnvironment, HelperTimeout);
             if (result.ExitCode == 0)
             {
                 return result.StandardOutput.Trim();
             }
         }
 
+        return null;
+    }
+
+    // The first id of the first non-empty [Default Applications] entry in the user's lists, desktop-specific
+    // lists first, as they take precedence over mimeapps.list.
+    private string? UserListDefault(string mime)
+    {
         var lists = ListFiles();
         foreach (var list in lists.Skip(1).Append(lists[0]))
         {
-            var value = MimeAppsList.Parse(ReadList(list).Text).Get(MimeAppsList.DefaultSection, MarkdownTypes.MimeTypes[0]);
+            var value = MimeAppsList.Parse(ReadList(list).Text).Get(MimeAppsList.DefaultSection, mime);
             var first = value?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
             if (!string.IsNullOrEmpty(first))
             {

@@ -87,11 +87,10 @@ public sealed class LinuxFileAssociationTests : IDisposable
         Assert.Equal(DataHome, db.Environment!["XDG_DATA_HOME"]);
         Assert.Equal(ConfigHome, db.Environment["XDG_CONFIG_HOME"]);
 
-        // xdg-mime runs after the desktop file exists, the result is verified, the record is written last.
+        // xdg-mime runs after the desktop file exists, the record is written last. The result is verified from
+        // the user's lists: xdg-mime query may read a desktop cache that is not rebuilt yet (KDE, LXQt).
         Assert.True(_runner.Calls.IndexOf(xdg) < _runner.Calls.IndexOf(db));
-        var query = Assert.Single(_runner.Calls, c => c.FileName == XdgMime && c.Arguments[0] == "query");
-        Assert.Equal(["query", "default", "text/markdown"], query.Arguments);
-        Assert.True(_runner.Calls.IndexOf(db) < _runner.Calls.IndexOf(query));
+        Assert.DoesNotContain(_runner.Calls, c => c.FileName == XdgMime && c.Arguments[0] == "query");
         Assert.Equal(Id, DefaultIn(MimeApps, "text/markdown"));
         Assert.Equal(Id, DefaultIn(MimeApps, "text/x-markdown"));
     }
@@ -391,25 +390,77 @@ public sealed class LinuxFileAssociationTests : IDisposable
     }
 
     [Fact]
-    public void Enable_EffectiveDefaultStillAnotherApp_RollsBackAndFails()
+    public void Enable_QueryDisagreesButListsNameMdpad_EnabledWithoutRollback()
+    {
+        // KDE: xdg-mime query reads the ksycoca cache, which kded rebuilds later.
+        var gnome = Path.Combine(ConfigHome, "gnome-mimeapps.list");
+        File.WriteAllText(gnome, "[Default Applications]\ntext/markdown=x.desktop\n");
+        File.WriteAllText(MimeApps, "[Default Applications]\ntext/markdown=gedit.desktop\n");
+        _runner.XdgMimeQueryOverride = "gedit.desktop";
+
+        var result = Create(ExeA, "GNOME").Enable();
+
+        Assert.Equal(AssociationOutcome.Enabled, result.Outcome);
+        Assert.Equal(ExeA, ReadRecord().ExePath);
+        Assert.True(File.Exists(DesktopFile));
+        Assert.StartsWith(Id, DefaultIn(gnome, "text/markdown"));
+        Assert.StartsWith(Id, DefaultIn(MimeApps, "text/markdown"));
+        Assert.StartsWith(Id, DefaultIn(MimeApps, "text/x-markdown"));
+    }
+
+    [Theory]
+    [InlineData("text/markdown")]
+    [InlineData("text/x-markdown")]
+    public void Enable_ListNoLongerNamesMdpadAtVerify_RollsBackAndFails(string mime)
     {
         var gnome = Path.Combine(ConfigHome, "gnome-mimeapps.list");
         var gnomeBytes = Encoding.UTF8.GetBytes("[Default Applications]\ntext/markdown=x.desktop\n");
         File.WriteAllBytes(gnome, gnomeBytes);
         var mainBytes = Encoding.UTF8.GetBytes("[Default Applications]\ntext/markdown=gedit.desktop\n");
         File.WriteAllBytes(MimeApps, mainBytes);
-        _runner.XdgMimeQueryOverride = "system-override.desktop";
+        // Another program sets the desktop-specific entry while the helpers run (after MDpad's list writes).
+        _runner.BeforeRun = call =>
+        {
+            if (call.FileName == UpdateDb)
+            {
+                var list = MimeAppsList.Parse(File.ReadAllText(gnome));
+                list.Set(MimeAppsList.DefaultSection, mime, "typora.desktop;");
+                File.WriteAllText(gnome, list.ToString());
+            }
+        };
 
         var result = Create(ExeA, "GNOME").Enable();
 
         Assert.Equal(AssociationOutcome.Failed, result.Outcome);
-        Assert.Equal("Another setting overrides the default application for Markdown files.", result.Error);
+        Assert.Equal("The default application for Markdown files could not be set.", result.Error);
         Assert.Equal(mainBytes, File.ReadAllBytes(MimeApps));
         Assert.Equal(gnomeBytes, File.ReadAllBytes(gnome));
         Assert.False(File.Exists(DesktopFile));
         Assert.False(File.Exists(IconFile));
         Assert.False(File.Exists(RecordFile));
         Assert.Equal(AssociationState.Off, Create(ExeA, "GNOME").GetStatus().State);
+    }
+
+    [Fact]
+    public void Status_QueryDisagreesButListsNameMdpad_IsOn()
+    {
+        Create(ExeA, "GNOME").Enable();
+        _runner.XdgMimeQueryOverride = "gedit.desktop";
+
+        Assert.Equal(AssociationState.On, Create(ExeA, "GNOME").GetStatus().State);
+    }
+
+    [Fact]
+    public void Status_NoUserListEntry_FallsBackToXdgMimeQuery()
+    {
+        Create(ExeA).Enable();
+        File.WriteAllText(MimeApps, "[Default Applications]\nimage/png=v.desktop\n");
+
+        _runner.XdgMimeQueryOverride = "gedit.desktop";
+        Assert.Equal(AssociationState.NotDefault, Create(ExeA).GetStatus().State);
+
+        _runner.XdgMimeQueryOverride = Id;
+        Assert.Equal(AssociationState.On, Create(ExeA).GetStatus().State);
     }
 
     [Fact]
