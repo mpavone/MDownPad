@@ -52,6 +52,27 @@ mdpad notes.md todo.md      # opens one tab per file
 
 If MDpad is already running, the files open as tabs in its most recently used window.
 
+### Console mode
+
+MDpad can also print Markdown formatted in the terminal, without opening a window:
+
+```sh
+mdpad -mode cmd README.md          # print one or more files
+cat notes.md | mdpad               # Markdown piped into standard input is printed
+mdpad -mode cmd < notes.md         # same, from a redirected file
+mdpad -mode gui notes.md           # always open the window
+```
+
+- Headings, lists, task lists, quotes, code blocks, tables and links are laid out to the terminal width, with
+  colors and bold/italic in a terminal. When the output is piped or redirected, plain text is printed (80
+  columns, or `$COLUMNS`). `NO_COLOR` turns colors off.
+- Console mode needs no display, so it also works over SSH.
+- Piped input switches to console mode only when no file is named; `-mode cmd` and `-mode gui` always decide.
+- Exit codes: `0` printed, `1` a file could not be read, `2` wrong command line.
+- Windows: `mdpad.exe` is a windowed program, so a shell does not wait for it. The text appears in the console
+  that started it, but the prompt is printed before it. Piping into `more` (`mdpad -mode cmd notes.md | more`)
+  keeps them in order.
+
 ## Portable mode and settings
 
 Settings (theme, zoom, scroll sync, word wrap, recent files, window size and layout) are stored in JSON:

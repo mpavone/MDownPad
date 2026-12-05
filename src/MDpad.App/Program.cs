@@ -1,4 +1,5 @@
 using Avalonia;
+using MDpad.Core.Cli;
 using MDpad.Core.Diagnostics;
 using MDpad.Core.Settings;
 
@@ -19,6 +20,16 @@ internal static class Program
             }
         };
         TaskScheduler.UnobservedTaskException += (_, e) => CrashLog.Write(CacheDir(), e.Exception);
+
+        // Console mode (-mode cmd, or Markdown piped in) prints and exits before anything of the window starts, so
+        // it also works without a display. The window gets its arguments without the -mode option.
+        var plan = CommandLine.Plan(args, SystemConsole.ProbeStdin());
+        if (plan is not GuiLaunch gui)
+        {
+            return SystemConsole.Run(plan);
+        }
+
+        args = [.. gui.Args];
 
         // Single instance, decided before Avalonia is built so a forwarding launch exits quickly. Forwarded paths
         // are held until the app attaches its workspace. Any failure here is logged and MDpad runs without IPC:
