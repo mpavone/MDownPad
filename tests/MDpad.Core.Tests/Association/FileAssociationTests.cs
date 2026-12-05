@@ -28,6 +28,13 @@ public sealed class FileAssociationTests
     }
 
     [Fact]
-    public void ForCurrentProcess_is_unavailable_for_now() =>
-        Assert.False(FileAssociation.ForCurrentProcess(() => []).IsAvailable);
+    public void ForCurrentProcess_is_linux_only_with_a_usable_process_path()
+    {
+        // Only IsAvailable is read: nothing touches the real desktop.
+        var association = FileAssociation.ForCurrentProcess(() => []);
+
+        var expected = OperatingSystem.IsLinux() && FileAssociation.IsUsableExecutablePath(Environment.ProcessPath);
+        Assert.Equal(expected, association.IsAvailable);
+        Assert.Equal(expected, association is LinuxFileAssociation);
+    }
 }

@@ -27,5 +27,23 @@ public static class FileAssociation
     }
 
     /// <summary>Picks the association implementation for this OS. <paramref name="iconPng"/> supplies the app icon lazily.</summary>
-    public static IFileAssociation ForCurrentProcess(Func<byte[]> iconPng) => new UnavailableFileAssociation();
+    public static IFileAssociation ForCurrentProcess(Func<byte[]> iconPng)
+    {
+        var processPath = Environment.ProcessPath;
+        if (OperatingSystem.IsLinux() && IsUsableExecutablePath(processPath))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (home.StartsWith('/'))
+            {
+                return new LinuxFileAssociation(
+                    processPath!,
+                    LinuxDesktopPaths.FromEnvironment(Environment.GetEnvironmentVariable, home),
+                    new ProcessRunner(),
+                    File.Exists,
+                    iconPng);
+            }
+        }
+
+        return new UnavailableFileAssociation();
+    }
 }

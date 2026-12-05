@@ -1,0 +1,397 @@
+using System.Text;
+using System.Text.Json;
+
+namespace MDpad.Core.Association;
+
+/// <summary>
+/// Per-user Markdown association on Linux: MDpad's own desktop entry and icon under <c>$XDG_DATA_HOME</c>, the
+/// default set with <c>xdg-mime</c>, and a record of the user's own <c>[Default Applications]</c> entries so
+/// that Disable can put them back exactly. No member throws.
+/// </summary>
+public sealed class LinuxFileAssociation(
+    string exePath,
+    LinuxDesktopPaths paths,
+    IProcessRunner runner,
+    Func<string, bool> fileExists,
+    Func<byte[]> iconPng) : IFileAssociation
+{
+    private static readonly TimeSpan HelperTimeout = TimeSpan.FromSeconds(10);
+    private const string MainListName = "mimeapps.list";
+
+    private string ApplicationsDir => Path.Combine(paths.DataHome, "applications");
+
+    private string DesktopFilePath => Path.Combine(ApplicationsDir, DesktopEntry.DesktopId);
+
+    private string IconPath =>
+        Path.Combine(paths.DataHome, "icons", "hicolor", "256x256", "apps", DesktopEntry.IconName + ".png");
+
+    private string RecordDir => Path.Combine(paths.DataHome, "mdpad");
+
+    private string RecordPath => Path.Combine(RecordDir, "association.json");
+
+    private string MainList => Path.Combine(paths.ConfigHome, MainListName);
+
+    private Dictionary<string, string> HelperEnvironment => new()
+    {
+        ["XDG_DATA_HOME"] = paths.DataHome,
+        ["XDG_CONFIG_HOME"] = paths.ConfigHome,
+    };
+
+    /// <inheritdoc />
+    public bool IsAvailable => true;
+
+    /// <inheritdoc />
+    public AssociationStatus GetStatus()
+    {
+        try
+        {
+            var record = ReadRecord();
+            if (record is null)
+            {
+                return new AssociationStatus(AssociationState.Off);
+            }
+
+            if (record.ExePath != exePath && fileExists(record.ExePath))
+            {
+                return new AssociationStatus(AssociationState.OtherCopy, record.ExePath);
+            }
+
+            var exec = File.Exists(DesktopFilePath) ? DesktopEntry.ReadExecPath(File.ReadAllText(DesktopFilePath)) : null;
+            return EffectiveDefault() == DesktopEntry.DesktopId && exec == exePath
+                ? new AssociationStatus(AssociationState.On)
+                : new AssociationStatus(AssociationState.NotDefault);
+        }
+        catch (Exception)
+        {
+            // The contract is "never throws": any failure reads as not associated.
+            return new AssociationStatus(AssociationState.Off);
+        }
+    }
+
+    /// <inheritdoc />
+    public AssociationResult Enable()
+    {
+        var createdIcon = false;
+        var createdDesktop = false;
+        try
+        {
+            // 1. Snapshot the user's own entries; a record from an earlier enable keeps its original values.
+            var lists = ListFiles();
+            var snapshot = ReadRecord()?.Snapshot ?? [];
+            foreach (var list in lists)
+            {
+                var parsed = MimeAppsList.Parse(ReadList(list).Text);
+                foreach (var mime in MarkdownTypes.MimeTypes)
+                {
+                    if (snapshot.Any(s => s.ListFile == list && s.MimeType == mime))
+                    {
+                        continue;
+                    }
+
+                    var current = parsed.Get(MimeAppsList.DefaultSection, mime);
+                    snapshot.Add(new MimeEntrySnapshot
+                    {
+                        ListFile = list,
+                        MimeType = mime,
+                        PreviousValue = IsOurs(current) ? null : current,
+                    });
+                }
+            }
+
+            // 2. Icon, then desktop file.
+            var icon = iconPng();
+            Directory.CreateDirectory(Path.GetDirectoryName(IconPath)!);
+            createdIcon = !File.Exists(IconPath);
+            File.WriteAllBytes(IconPath, icon);
+            Directory.CreateDirectory(ApplicationsDir);
+            createdDesktop = !File.Exists(DesktopFilePath);
+            WriteAtomic(DesktopFilePath, DesktopEntry.Build(exePath));
+
+            // 3. Helpers; a missing or failing xdg-mime falls back to editing mimeapps.list below.
+            var xdgMime = Tool("xdg-mime");
+            var xdgMimeSucceeded = xdgMime is not null && runner.Run(
+                xdgMime, ["default", DesktopEntry.DesktopId, .. MarkdownTypes.MimeTypes], HelperEnvironment, HelperTimeout)
+                .ExitCode == 0;
+            UpdateDesktopDatabase();
+
+            // 4. Entries that would still override ours.
+            foreach (var list in lists)
+            {
+                var force = list == MainList && !xdgMimeSucceeded;
+                var (text, bom) = ReadList(list);
+                var parsed = MimeAppsList.Parse(text);
+                foreach (var mime in MarkdownTypes.MimeTypes)
+                {
+                    var current = parsed.Get(MimeAppsList.DefaultSection, mime);
+                    if ((current is not null || force) && !IsOurs(current))
+                    {
+                        parsed.Set(MimeAppsList.DefaultSection, mime, DesktopEntry.DesktopId + ";");
+                    }
+                }
+
+                WriteListIfChanged(list, text, parsed.ToString(), bom);
+            }
+
+            // 5. Record last: it exists only when the association is complete.
+            WriteRecord(new LinuxAssociationRecord { ExePath = exePath, Snapshot = snapshot });
+            return new AssociationResult(AssociationOutcome.Enabled);
+        }
+        catch (Exception e)
+        {
+            if (createdDesktop)
+            {
+                TryDelete(DesktopFilePath);
+            }
+
+            if (createdIcon)
+            {
+                TryDelete(IconPath);
+            }
+
+            return new AssociationResult(AssociationOutcome.Failed, e.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public AssociationResult Disable()
+    {
+        try
+        {
+            if (!File.Exists(RecordPath))
+            {
+                return new AssociationResult(AssociationOutcome.Disabled);
+            }
+
+            // A corrupt record still lets us remove our files and our [Added Associations] ids.
+            var snapshot = ReadRecord()?.Snapshot ?? [];
+            var lists = ListFiles()
+                .Concat(snapshot.Select(s => s.ListFile).Where(IsListFileName))
+                .Distinct(StringComparer.Ordinal)
+                .Where(File.Exists);
+            foreach (var list in lists)
+            {
+                var (text, bom) = ReadList(list);
+                var parsed = MimeAppsList.Parse(text);
+                foreach (var entry in snapshot.Where(s => s.ListFile == list))
+                {
+                    // Only entries that still point to MDpad: a later choice by the user is kept.
+                    if (!IsOurs(parsed.Get(MimeAppsList.DefaultSection, entry.MimeType)))
+                    {
+                        continue;
+                    }
+
+                    if (entry.PreviousValue is null)
+                    {
+                        parsed.Remove(MimeAppsList.DefaultSection, entry.MimeType);
+                    }
+                    else
+                    {
+                        parsed.Set(MimeAppsList.DefaultSection, entry.MimeType, entry.PreviousValue);
+                    }
+                }
+
+                foreach (var mime in MarkdownTypes.MimeTypes)
+                {
+                    parsed.RemoveDesktopId(MimeAppsList.AddedSection, mime, DesktopEntry.DesktopId);
+                }
+
+                WriteListIfChanged(list, text, parsed.ToString(), bom);
+            }
+
+            DeleteIfExists(DesktopFilePath);
+            DeleteIfExists(IconPath);
+            UpdateDesktopDatabase();
+            File.Delete(RecordPath);
+            if (!Directory.EnumerateFileSystemEntries(RecordDir).Any())
+            {
+                Directory.Delete(RecordDir);
+            }
+
+            return new AssociationResult(AssociationOutcome.Disabled);
+        }
+        catch (Exception e)
+        {
+            return new AssociationResult(AssociationOutcome.Failed, e.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool Repair()
+    {
+        try
+        {
+            var record = ReadRecord();
+            if (record is null || fileExists(record.ExePath))
+            {
+                return false;
+            }
+
+            // Re-point only MDpad's own registration; defaults are never taken back (§5.7a).
+            Directory.CreateDirectory(ApplicationsDir);
+            WriteAtomic(DesktopFilePath, DesktopEntry.Build(exePath));
+            record.ExePath = exePath;
+            WriteRecord(record);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public void OpenDefaultAppChooser(nint ownerWindow)
+    {
+    }
+
+    private static bool IsOurs(string? value) =>
+        value is not null
+        && value.Split(';', StringSplitOptions.TrimEntries).FirstOrDefault() == DesktopEntry.DesktopId;
+
+    private static bool IsListFileName(string path) =>
+        Path.IsPathFullyQualified(path) && Path.GetFileName(path).EndsWith(MainListName, StringComparison.Ordinal);
+
+    private string? Tool(string name) => ToolLocator.Find(name, paths.SearchPath, fileExists);
+
+    private void UpdateDesktopDatabase()
+    {
+        var tool = Tool("update-desktop-database");
+        if (tool is not null)
+        {
+            // Best effort: the cache only speeds up lookups.
+            runner.Run(tool, [ApplicationsDir], HelperEnvironment, HelperTimeout);
+        }
+    }
+
+    // mimeapps.list always, then the desktop-specific lists that exist, in $XDG_CURRENT_DESKTOP order.
+    private List<string> ListFiles()
+    {
+        var result = new List<string> { MainList };
+        foreach (var desktop in paths.CurrentDesktops)
+        {
+            if (desktop.Length == 0 || desktop.Contains('/') || desktop.StartsWith('.'))
+            {
+                continue;
+            }
+
+            var list = Path.Combine(paths.ConfigHome, desktop.ToLowerInvariant() + "-" + MainListName);
+            if (File.Exists(list) && !result.Contains(list))
+            {
+                result.Add(list);
+            }
+        }
+
+        return result;
+    }
+
+    // Desktop-specific lists first, as they take precedence over mimeapps.list.
+    private string? EffectiveDefault()
+    {
+        var xdgMime = Tool("xdg-mime");
+        if (xdgMime is not null)
+        {
+            var result = runner.Run(xdgMime, ["query", "default", MarkdownTypes.MimeTypes[0]], HelperEnvironment, HelperTimeout);
+            if (result.ExitCode == 0)
+            {
+                return result.StandardOutput.Trim();
+            }
+        }
+
+        var lists = ListFiles();
+        foreach (var list in lists.Skip(1).Append(lists[0]))
+        {
+            var value = MimeAppsList.Parse(ReadList(list).Text).Get(MimeAppsList.DefaultSection, MarkdownTypes.MimeTypes[0]);
+            var first = value?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            if (!string.IsNullOrEmpty(first))
+            {
+                return first;
+            }
+        }
+
+        return null;
+    }
+
+    private LinuxAssociationRecord? ReadRecord()
+    {
+        if (!File.Exists(RecordPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var record = JsonSerializer.Deserialize(File.ReadAllText(RecordPath), LinuxAssociationJsonContext.Default.LinuxAssociationRecord);
+            return record is null || string.IsNullOrEmpty(record.ExePath) ? null : record;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void WriteRecord(LinuxAssociationRecord record)
+    {
+        Directory.CreateDirectory(RecordDir);
+        WriteAtomic(RecordPath, JsonSerializer.Serialize(record, LinuxAssociationJsonContext.Default.LinuxAssociationRecord));
+    }
+
+    // Decoded without a leading BOM; a missing file reads as empty.
+    private static (string Text, bool Bom) ReadList(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return (string.Empty, false);
+        }
+
+        var bytes = File.ReadAllBytes(path);
+        var bom = bytes is [0xEF, 0xBB, 0xBF, ..];
+        return (Encoding.UTF8.GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0)), bom);
+    }
+
+    // Written in place (a symlinked list stays a symlink), only when the content changed.
+    private static void WriteListIfChanged(string path, string before, string after, bool bom)
+    {
+        if (before == after)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, after, new UTF8Encoding(encoderShouldEmitUTF8Identifier: bom));
+    }
+
+    private static void WriteAtomic(string path, string content)
+    {
+        var temp = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(temp, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            TryDelete(temp);
+        }
+    }
+
+    // File.Delete throws when the parent directory is gone.
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Best effort cleanup.
+        }
+    }
+}
