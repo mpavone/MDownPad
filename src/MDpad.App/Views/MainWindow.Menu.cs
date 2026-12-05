@@ -136,10 +136,13 @@ public partial class MainWindow
         await SetClipboardTextAsync(PlainTextExtractor.Extract(parsed), "the rendered text");
     }
 
+    /// <summary>Test seam: commands to use instead of the ones built from the app services.</summary>
+    internal HtmlExportCommands? ExportCommandsOverride { get; set; }
+
     private HtmlExportCommands? ExportCommands() =>
-        _workspace is null
+        ExportCommandsOverride ?? (_workspace is null
             ? null
-            : new HtmlExportCommands(App.Services.Dialogs, _launcher, _workspace.Settings, App.Services.Paths.CacheDir);
+            : new HtmlExportCommands(App.Services.Dialogs, _launcher, _workspace.Settings, App.Services.Paths.CacheDir));
 
     internal async Task ExportHtmlAsync()
     {

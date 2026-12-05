@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -20,9 +22,15 @@ public sealed class ExportCommandTests : IDisposable
     private readonly AppSettings _settings = new();
     private readonly List<ProcessStartInfo> _started = [];
     private readonly List<DocumentViewModel> _tabs = [];
+    private readonly List<Action> _cleanup = [];
 
     public void Dispose()
     {
+        foreach (var action in _cleanup)
+        {
+            action();
+        }
+
         foreach (var tab in _tabs)
         {
             tab.Dispose();
@@ -154,6 +162,92 @@ public sealed class ExportCommandTests : IDisposable
 
         Assert.False(File.Exists(old));
         Assert.True(File.Exists(fresh));
+    }
+
+    [AvaloniaFact]
+    public async Task Export_UnexpectedException_ShowsError()
+    {
+        _dialogs.ExportPaths.Enqueue(Path.Combine(_dir, "out.html"));
+        _dialogs.OnCall = call =>
+        {
+            if (call.StartsWith("PickExportPath", StringComparison.Ordinal))
+            {
+                throw new DivideByZeroException("boom");
+            }
+        };
+
+        await Commands().ExportAsync(Tab("# x"));
+
+        Assert.Contains("boom", Assert.Single(_dialogs.Errors));
+    }
+
+    [AvaloniaFact]
+    public async Task OpenInBrowser_UnexpectedLaunchException_ShowsError()
+    {
+        var commands = new HtmlExportCommands(
+            _dialogs,
+            new PlatformLauncher(_ => throw new DivideByZeroException("boom"), HostOs.Linux, "", () => "",
+                p => p == PlatformLauncher.FallbackXdgOpen),
+            _settings,
+            Path.Combine(_dir, "cache"));
+
+        await commands.OpenInBrowserAsync(Tab("# x"));
+
+        Assert.Contains("boom", Assert.Single(_dialogs.Errors));
+    }
+
+    [AvaloniaFact]
+    public void CtrlShiftE_InvokesExport()
+    {
+        var (window, _) = ShowWindow();
+        _dialogs.ExportPaths.Enqueue(null);
+
+        Press(window, Key.E);
+
+        Assert.Equal(["PickExportPath:Untitled.html"], _dialogs.Calls);
+    }
+
+    [AvaloniaFact]
+    public void CtrlShiftB_InvokesOpenInBrowser()
+    {
+        var (window, _) = ShowWindow();
+
+        Press(window, Key.B);
+        for (var i = 0; i < 200 && _started.Count == 0; i++)
+        {
+            Thread.Sleep(10);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.EndsWith(".html", Assert.Single(Assert.Single(_started).ArgumentList));
+    }
+
+    private (MainWindow Window, MainWindowViewModel Vm) ShowWindow()
+    {
+        var workspace = new Workspace(
+            new DocumentServices(new DocumentFileService(), _dialogs, TimeSpan.FromMilliseconds(150),
+                action => Dispatcher.UIThread.Post(action)),
+            _settings);
+        var vm = workspace.CreateWindow();
+        workspace.LastActiveWindow = vm;
+        vm.NewTab();
+        var window = new MainWindow { Width = 800, Height = 600, DataContext = vm, ExportCommandsOverride = Commands() };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        _cleanup.Add(() =>
+        {
+            vm.RemoveAllTabs();
+            window.Close();
+        });
+        return (window, vm);
+    }
+
+    private static void Press(Window window, Key key)
+    {
+        const RawInputModifiers mods = RawInputModifiers.Control | RawInputModifiers.Shift;
+        window.KeyPress(key, mods, PhysicalKey.None, null);
+        window.KeyRelease(key, mods, PhysicalKey.None, null);
+        Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]

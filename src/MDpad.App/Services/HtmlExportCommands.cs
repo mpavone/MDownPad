@@ -34,8 +34,8 @@ public sealed class HtmlExportCommands(
             var html = Build(tab, baseHref: null);
             await File.WriteAllBytesAsync(path, Utf8NoBom.GetBytes(html));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
-                                       or ArgumentException)
+        // Called from async event handlers: nothing may escape and crash the app.
+        catch (Exception ex)
         {
             dialogs.ShowError($"Could not export the document: {ex.Message}");
         }
@@ -53,8 +53,8 @@ public sealed class HtmlExportCommands(
             await File.WriteAllBytesAsync(file, Utf8NoBom.GetBytes(html));
             launcher.OpenFile(file);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
-                                       or ArgumentException)
+        // Called from async event handlers: nothing may escape and crash the app.
+        catch (Exception ex)
         {
             dialogs.ShowError($"Could not open the preview in the browser: {ex.Message}");
         }
