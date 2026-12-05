@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -85,6 +86,19 @@ public partial class App : Application
             {
                 first.NewTab();
             }
+
+            // A registration left by a moved or updated copy is silently re-pointed to this one.
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    services.FileAssociation.Repair();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning($"MDpad: could not repair the file association: {ex}");
+                }
+            });
 
             // Paths from later launches (including any that arrived while starting up) open from now on.
             Forwarded?.AttachTo(workspace);

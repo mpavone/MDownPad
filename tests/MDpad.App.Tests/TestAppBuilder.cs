@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Headless;
 using MDpad.App;
 using MDpad.App.Tests;
+using MDpad.Core.Association;
 using MDpad.Core.Settings;
 
 [assembly: AvaloniaTestApplication(typeof(TestAppBuilder))]
@@ -23,7 +24,8 @@ public static class TestAppBuilder
                 "XDG_CACHE_HOME" => Path.Combine(dir, "cache"),
                 _ => null,
             },
-            dir));
+            dir),
+            fileAssociation: new UnavailableFileAssociation());
 
         return AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = true });

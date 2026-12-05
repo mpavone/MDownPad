@@ -60,6 +60,8 @@
         <Separator />
         <MenuItem Header="_Close Tab" InputGesture="Ctrl+W"
                   Command="{Binding CloseTabCommand}" CommandParameter="{Binding ActiveTab}" />
+        <Separator />
+        <MenuItem x:Name="FileAssociationItem" Header="Open .md _Files with MDpad" ToggleType="CheckBox" />
         <MenuItem x:Name="ExitItem" Header="E_xit" />
       </MenuItem>
       <MenuItem Header="_Edit">

@@ -85,7 +85,15 @@ public sealed class DialogService(Func<Window?> getOwner) : IDialogService
         return file?.TryGetLocalPath();
     }
 
-    public void ShowError(string message)
+    public async Task<bool> AskStopAssociationAsync() =>
+        getOwner() is { } owner
+        && await new StopAssociationDialog().ShowDialog<bool?>(owner) == true;
+
+    public void ShowError(string message) => Notify("Error", message, NotificationType.Error);
+
+    public void ShowInfo(string message) => Notify("MDpad", message, NotificationType.Information);
+
+    private void Notify(string title, string message, NotificationType type)
     {
         if (getOwner() is not { } owner)
         {
@@ -96,6 +104,6 @@ public sealed class DialogService(Func<Window?> getOwner) : IDialogService
         var notifications = _notifications.GetValue(owner, host => new WindowNotificationManager(host) { MaxItems = 3 });
         // A manager drops notifications until its template is applied (normally at the next layout pass).
         notifications.ApplyTemplate();
-        notifications.Show(new Notification("Error", message, NotificationType.Error, ErrorExpiration));
+        notifications.Show(new Notification(title, message, type, ErrorExpiration));
     }
 }

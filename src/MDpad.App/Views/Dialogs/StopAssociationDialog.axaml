@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MDpad.App.Views.Dialogs.StopAssociationDialog"
+        x:CompileBindings="True"
+        Title="MDpad"
+        SizeToContent="WidthAndHeight" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" MinWidth="380">
+  <StackPanel Margin="20" Spacing="16">
+    <TextBlock Text="Stop opening .md files with MDpad?" TextWrapping="Wrap" MaxWidth="480" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="StopButton" Content="Stop" IsDefault="True" />
+      <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" />
+    </StackPanel>
+  </StackPanel>
+</Window>

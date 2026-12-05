@@ -426,7 +426,8 @@ public sealed class SettingsWiringTests : IDisposable
                 "XDG_CACHE_HOME" => Path.Combine(dir, "cache"),
                 _ => null,
             }, dir),
-            _dialogs);
+            _dialogs,
+            new FakeFileAssociation());
     }
 
     private static void AssertDefaultPlacement(MainWindow window)

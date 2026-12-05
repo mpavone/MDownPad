@@ -21,6 +21,10 @@ public sealed class FakeDialogService : IDialogService
 
     public Queue<TextEncodingKind?> Encodings { get; } = new();
 
+    public Queue<bool> StopAssociationAnswers { get; } = new();
+
+    public List<string> Infos { get; } = [];
+
     /// <summary>When set, the next Save / Don't Save / Cancel question waits for this answer (then it is cleared),
     /// to keep a confirmation in progress.</summary>
     public TaskCompletionSource<SaveChoice>? PendingSaveChoice { get; set; }
@@ -79,6 +83,18 @@ public sealed class FakeDialogService : IDialogService
     {
         Record("ShowError");
         Errors.Add(message);
+    }
+
+    public Task<bool> AskStopAssociationAsync()
+    {
+        Record("AskStopAssociation");
+        return Task.FromResult(Next(StopAssociationAnswers, nameof(StopAssociationAnswers)));
+    }
+
+    public void ShowInfo(string message)
+    {
+        Record("ShowInfo");
+        Infos.Add(message);
     }
 
     private static T Next<T>(Queue<T> queue, string name) =>

@@ -736,6 +736,37 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(path, Assert.Single(vm.Tabs).FilePath);
     }
 
+    [AvaloniaFact]
+    public void MainWindow_FileMenu_HasAssociationItemBeforeExit()
+    {
+        var (window, _) = ShowWindow();
+
+        var items = window.FileMenu.Items.OfType<Control>().ToList();
+        var index = items.IndexOf(window.FileAssociationItem);
+        Assert.True(index > 0);
+        Assert.Equal("Open .md _Files with MDpad", window.FileAssociationItem.Header);
+        Assert.IsType<Separator>(items[index - 1]);
+        Assert.Same(window.ExitItem, items[index + 1]);
+    }
+
+    [AvaloniaFact]
+    public void MainWindow_FileMenuOpened_UnavailableAssociation_ItemDisabledWithTooltip()
+    {
+        var (window, _) = ShowWindow();
+
+        window.FileMenu.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent));
+        for (var i = 0; i < 200 && window.FileAssociationItem.IsEnabled; i++)
+        {
+            Thread.Sleep(10);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Assert.False(window.FileAssociationItem.IsEnabled);
+        Assert.Equal(
+            "Available only when running the published MDpad executable.",
+            ToolTip.GetTip(window.FileAssociationItem));
+    }
+
     // ---- Helpers ----
 
     private (MainWindow Window, MainWindowViewModel Vm) ShowWindow()

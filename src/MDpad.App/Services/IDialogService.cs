@@ -35,5 +35,11 @@ public interface IDialogService
     /// <summary>Returns the chosen encoding, or null when cancelled.</summary>
     Task<TextEncodingKind?> PickEncodingAsync(TextEncodingKind current);
 
+    /// <summary>Asks whether MDpad should stop opening .md files.</summary>
+    Task<bool> AskStopAssociationAsync();
+
     void ShowError(string message);
+
+    /// <summary>Shows a non-modal informational notification.</summary>
+    void ShowInfo(string message);
 }

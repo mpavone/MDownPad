@@ -2,10 +2,12 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using MDpad.App.Services;
 using MDpad.App.ViewModels;
 using MDpad.App.Views;
+using MDpad.Core.Association;
 using MDpad.Core.Files;
 using MDpad.Core.Settings;
 
@@ -25,13 +27,17 @@ public sealed class AppServices
 
     /// <param name="paths">Where the settings file lives.</param>
     /// <param name="dialogs">The dialog service; null for the real one (tests pass a fake).</param>
-    public AppServices(AppPaths paths, IDialogService? dialogs = null)
+    /// <param name="fileAssociation">The file association; null for the real one of this process (tests pass a fake
+    /// or an unavailable one so they never touch the desktop).</param>
+    public AppServices(AppPaths paths, IDialogService? dialogs = null, IFileAssociation? fileAssociation = null)
     {
         Paths = paths;
         SettingsStore = new SettingsStore(paths.SettingsFile);
         Settings = SettingsStore.Load();
         Files = new DocumentFileService();
         Dialogs = dialogs ?? new DialogService(DialogOwner);
+        FileAssociation = fileAssociation ?? MDpad.Core.Association.FileAssociation.ForCurrentProcess(LoadIconPng);
+        AssociationController = new FileAssociationController(FileAssociation, Dialogs);
         Workspace = new Workspace(
             new DocumentServices(Files, Dialogs, FileSettleDelay, action => Dispatcher.UIThread.Post(action)),
             Settings);
@@ -50,6 +56,20 @@ public sealed class AppServices
     public PlatformLauncher Launcher { get; } = new();
 
     public IDialogService Dialogs { get; }
+
+    /// <summary>Per-user registration as the .md handler.</summary>
+    public IFileAssociation FileAssociation { get; }
+
+    /// <summary>Drives the File-menu association toggle.</summary>
+    public FileAssociationController AssociationController { get; }
+
+    private static byte[] LoadIconPng()
+    {
+        using var stream = AssetLoader.Open(new Uri("avares://MDpad.App/Assets/mdpad.png"));
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
+    }
 
     /// <summary>All windows and tabs of the process.</summary>
     public Workspace Workspace { get; }

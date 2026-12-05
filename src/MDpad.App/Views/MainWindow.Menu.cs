@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using MDpad.App.Services;
 using MDpad.Core;
 using MDpad.Core.Markdown;
 
@@ -12,7 +13,18 @@ public partial class MainWindow
 {
     private void InitializeMenu()
     {
-        FileMenu.SubmenuOpened += (_, _) => RebuildOpenRecentMenu();
+        FileMenu.SubmenuOpened += async (_, _) =>
+        {
+            RebuildOpenRecentMenu();
+            await RefreshAssociationItemAsync(App.Services.AssociationController.GetMenuStateAsync);
+        };
+        // The click flips the check by itself; the state the controller returns overrides that.
+        FileAssociationItem.Click += async (_, _) =>
+        {
+            FileAssociationItem.IsEnabled = false;
+            await RefreshAssociationItemAsync(() => App.Services.AssociationController.ToggleAsync(
+                () => TryGetPlatformHandle()?.Handle ?? 0));
+        };
         ExitItem.Click += async (_, _) => await (_workspace?.ConfirmQuitAsync() ?? Task.FromResult(false));
         // The editing commands act on the editor only while it is shown: in Preview mode it is hidden, and e.g. Cut
         // with no selection would delete the caret line out of sight (these items are disabled then, see the XAML).
@@ -26,6 +38,25 @@ public partial class MainWindow
         ReplaceItem.Click += (_, _) => ActiveView?.OpenFind(replace: true);
         CopyRenderedItem.Click += async (_, _) => await CopyRenderedTextAsync();
         AboutItem.Click += async (_, _) => await ShowAboutAsync();
+    }
+
+    private async Task RefreshAssociationItemAsync(Func<Task<AssociationMenuState>> getState)
+    {
+        AssociationMenuState state;
+        try
+        {
+            state = await getState();
+        }
+        // The association never throws, but a dialog might; the menu must not crash the app.
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"MDpad: could not update the file association item: {ex}");
+            return;
+        }
+
+        FileAssociationItem.IsEnabled = state.IsEnabled;
+        FileAssociationItem.IsChecked = state.IsChecked;
+        ToolTip.SetTip(FileAssociationItem, state.ToolTip);
     }
 
     /// <summary>The active tab's editor while it is shown (Edit or Split mode); null in Preview mode.</summary>
