@@ -59,7 +59,7 @@ internal sealed class RegistryUserRegistry : IUserRegistry
             }
         }
 
-        // DeleteSubKey itself refuses a key that gained subkeys meanwhile.
+        // If the key gained subkeys meanwhile, DeleteSubKey throws InvalidOperationException; callers catch it.
         Root.DeleteSubKey(keyPath, throwOnMissingSubKey: false);
     }
 }

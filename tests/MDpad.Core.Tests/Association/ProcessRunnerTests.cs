@@ -32,6 +32,19 @@ public sealed class ProcessRunnerTests
     }
 
     [Fact]
+    public void Grandchild_holding_stdout_open_does_not_block_past_the_timeout()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+
+        // The shell exits at once, but the background sleep inherits stdout and keeps the pipe open.
+        var watch = Stopwatch.StartNew();
+        var result = new ProcessRunner().Run("/bin/sh", ["-c", "sleep 5 & echo hi"], null, TimeSpan.FromSeconds(1));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"took {watch.Elapsed}");
+        Assert.Equal(new ProcessResult(-1, string.Empty), result);
+    }
+
+    [Fact]
     public void Missing_file_returns_minus_one()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");

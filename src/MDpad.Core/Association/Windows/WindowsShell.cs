@@ -14,7 +14,8 @@ internal sealed partial class WindowsShell : IWindowsShell
 {
     private const int S_OK = 0;
     private const int S_FALSE = 1;
-    private const uint ASSOCF_NONE = 0;
+    // Without it, an extension with no registered handler yields the "Unknown" application (OpenWith.exe).
+    private const uint ASSOCF_INIT_IGNOREUNKNOWN = 0x400;
     private const int ASSOCSTR_EXECUTABLE = 2;
     private const int SHCNE_ASSOCCHANGED = 0x08000000;
     private const uint SHCNF_IDLIST = 0x0000;
@@ -37,7 +38,7 @@ internal sealed partial class WindowsShell : IWindowsShell
     {
         // A null buffer asks for the required size (S_FALSE), so the result can never be truncated.
         uint length = 0;
-        var hr = AssocQueryString(ASSOCF_NONE, ASSOCSTR_EXECUTABLE, extension, "open", null, ref length);
+        var hr = AssocQueryString(ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, extension, "open", null, ref length);
         if (hr != S_FALSE || length == 0 || length > short.MaxValue)
         {
             return null;
@@ -46,7 +47,7 @@ internal sealed partial class WindowsShell : IWindowsShell
         var buffer = new char[length];
         fixed (char* p = buffer)
         {
-            hr = AssocQueryString(ASSOCF_NONE, ASSOCSTR_EXECUTABLE, extension, "open", p, ref length);
+            hr = AssocQueryString(ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, extension, "open", p, ref length);
         }
 
         if (hr != S_OK)

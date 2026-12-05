@@ -28,13 +28,15 @@ public sealed class FileAssociationTests
     }
 
     [Fact]
-    public void ForCurrentProcess_is_linux_only_with_a_usable_process_path()
+    public void ForCurrentProcess_is_linux_or_windows_with_a_usable_process_path()
     {
-        // Only IsAvailable is read: nothing touches the real desktop.
+        // Only IsAvailable is read: construction touches neither the real desktop nor the registry.
         var association = FileAssociation.ForCurrentProcess(() => []);
 
-        var expected = OperatingSystem.IsLinux() && FileAssociation.IsUsableExecutablePath(Environment.ProcessPath);
+        var usable = FileAssociation.IsUsableExecutablePath(Environment.ProcessPath);
+        var expected = (OperatingSystem.IsLinux() || OperatingSystem.IsWindows()) && usable;
         Assert.Equal(expected, association.IsAvailable);
-        Assert.Equal(expected, association is LinuxFileAssociation);
+        Assert.Equal(OperatingSystem.IsLinux() && usable, association is LinuxFileAssociation);
+        Assert.Equal(OperatingSystem.IsWindows() && usable, association is WindowsFileAssociation);
     }
 }

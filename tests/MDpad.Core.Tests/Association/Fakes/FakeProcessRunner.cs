@@ -19,6 +19,12 @@ internal sealed class FakeProcessRunner : IProcessRunner
     /// <summary>Exit code returned by every <c>xdg-mime</c> run when not 0 (e.g. -1 for a timeout).</summary>
     public int XdgMimeExitCode { get; set; }
 
+    /// <summary>When true, <c>xdg-mime default</c> exits 0 without changing anything.</summary>
+    public bool XdgMimeDefaultWritesNothing { get; set; }
+
+    /// <summary>When set, <c>xdg-mime query default</c> prints this instead of reading mimeapps.list.</summary>
+    public string? XdgMimeQueryOverride { get; set; }
+
     public ProcessResult Run(
         string fileName,
         IReadOnlyList<string> arguments,
@@ -45,6 +51,11 @@ internal sealed class FakeProcessRunner : IProcessRunner
         var list = MimeAppsList.Parse(File.Exists(listPath) ? File.ReadAllText(listPath) : string.Empty);
         if (arguments.Count >= 3 && arguments[0] == "default")
         {
+            if (XdgMimeDefaultWritesNothing)
+            {
+                return new ProcessResult(0, string.Empty);
+            }
+
             var desktopId = arguments[1];
             foreach (var mimeType in arguments.Skip(2))
             {
@@ -58,6 +69,11 @@ internal sealed class FakeProcessRunner : IProcessRunner
 
         if (arguments.Count == 3 && arguments[0] == "query" && arguments[1] == "default")
         {
+            if (XdgMimeQueryOverride is not null)
+            {
+                return new ProcessResult(0, XdgMimeQueryOverride + "\n");
+            }
+
             var mime = arguments[2];
             var value = list.Get(MimeAppsList.DefaultSection, mime);
             var first = value?.Split(';', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;

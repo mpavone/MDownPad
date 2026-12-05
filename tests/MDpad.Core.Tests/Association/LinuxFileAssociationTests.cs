@@ -75,7 +75,7 @@ public sealed class LinuxFileAssociationTests : IDisposable
         Assert.Equal(Icon, File.ReadAllBytes(IconFile));
         Assert.Equal(ExeA, ReadRecord().ExePath);
 
-        var xdg = Assert.Single(_runner.Calls, c => c.FileName == XdgMime);
+        var xdg = Assert.Single(_runner.Calls, c => c.FileName == XdgMime && c.Arguments[0] == "default");
         Assert.Equal(["default", Id, "text/markdown", "text/x-markdown"], xdg.Arguments);
         Assert.Equal(TimeSpan.FromSeconds(10), xdg.Timeout);
         Assert.NotNull(xdg.Environment);
@@ -87,8 +87,11 @@ public sealed class LinuxFileAssociationTests : IDisposable
         Assert.Equal(DataHome, db.Environment!["XDG_DATA_HOME"]);
         Assert.Equal(ConfigHome, db.Environment["XDG_CONFIG_HOME"]);
 
-        // xdg-mime runs after the desktop file exists, the record is written last.
+        // xdg-mime runs after the desktop file exists, the result is verified, the record is written last.
         Assert.True(_runner.Calls.IndexOf(xdg) < _runner.Calls.IndexOf(db));
+        var query = Assert.Single(_runner.Calls, c => c.FileName == XdgMime && c.Arguments[0] == "query");
+        Assert.Equal(["query", "default", "text/markdown"], query.Arguments);
+        Assert.True(_runner.Calls.IndexOf(db) < _runner.Calls.IndexOf(query));
         Assert.Equal(Id, DefaultIn(MimeApps, "text/markdown"));
         Assert.Equal(Id, DefaultIn(MimeApps, "text/x-markdown"));
     }
@@ -350,6 +353,99 @@ public sealed class LinuxFileAssociationTests : IDisposable
 
         Create(ExeB).Disable();
         Assert.Equal(original, File.ReadAllText(MimeApps));
+    }
+
+    [Fact]
+    public void ReEnable_AfterUserChoseAnotherApp_DisableRestoresThatChoice()
+    {
+        File.WriteAllText(MimeApps, "[Default Applications]\ntext/markdown=gedit.desktop\n");
+        Create().Enable();
+        var list = MimeAppsList.Parse(File.ReadAllText(MimeApps));
+        list.Set(MimeAppsList.DefaultSection, "text/markdown", "typora.desktop");
+        File.WriteAllText(MimeApps, list.ToString());
+        Assert.Equal(AssociationState.NotDefault, Create().GetStatus().State);
+
+        Assert.Equal(AssociationOutcome.Enabled, Create().Enable().Outcome);
+        Assert.Equal("typora.desktop", ReadRecord().Snapshot.Single(s => s.MimeType == "text/markdown").PreviousValue);
+        // Re-enabling does not change whether the list existed before the first enable.
+        Assert.All(ReadRecord().Snapshot, s => Assert.True(s.ListFileExisted));
+
+        Create().Disable();
+        Assert.Equal("typora.desktop", DefaultIn(MimeApps, "text/markdown"));
+        Assert.Null(DefaultIn(MimeApps, "text/x-markdown"));
+    }
+
+    [Fact]
+    public void Enable_XdgMimeSucceedsButLeavesListUnchanged_WritesListDirectly()
+    {
+        _runner.XdgMimeDefaultWritesNothing = true;
+        File.WriteAllText(MimeApps, "[Default Applications]\nimage/png=v.desktop\n");
+
+        var result = Create().Enable();
+
+        Assert.Equal(AssociationOutcome.Enabled, result.Outcome);
+        Assert.StartsWith(Id, DefaultIn(MimeApps, "text/markdown"));
+        Assert.StartsWith(Id, DefaultIn(MimeApps, "text/x-markdown"));
+        Assert.Equal("v.desktop", DefaultIn(MimeApps, "image/png"));
+        Assert.Equal(AssociationState.On, Create().GetStatus().State);
+    }
+
+    [Fact]
+    public void Enable_EffectiveDefaultStillAnotherApp_RollsBackAndFails()
+    {
+        var gnome = Path.Combine(ConfigHome, "gnome-mimeapps.list");
+        var gnomeBytes = Encoding.UTF8.GetBytes("[Default Applications]\ntext/markdown=x.desktop\n");
+        File.WriteAllBytes(gnome, gnomeBytes);
+        var mainBytes = Encoding.UTF8.GetBytes("[Default Applications]\ntext/markdown=gedit.desktop\n");
+        File.WriteAllBytes(MimeApps, mainBytes);
+        _runner.XdgMimeQueryOverride = "system-override.desktop";
+
+        var result = Create(ExeA, "GNOME").Enable();
+
+        Assert.Equal(AssociationOutcome.Failed, result.Outcome);
+        Assert.Equal("Another setting overrides the default application for Markdown files.", result.Error);
+        Assert.Equal(mainBytes, File.ReadAllBytes(MimeApps));
+        Assert.Equal(gnomeBytes, File.ReadAllBytes(gnome));
+        Assert.False(File.Exists(DesktopFile));
+        Assert.False(File.Exists(IconFile));
+        Assert.False(File.Exists(RecordFile));
+        Assert.Equal(AssociationState.Off, Create(ExeA, "GNOME").GetStatus().State);
+    }
+
+    [Fact]
+    public void Disable_TamperedRecordListOutsideConfigHome_IsNotTouched()
+    {
+        Create().Enable();
+        var outsideDir = Path.Combine(_root, "elsewhere");
+        Directory.CreateDirectory(outsideDir);
+        var outside = Path.Combine(outsideDir, "mimeapps.list");
+        var outsideBytes = Encoding.UTF8.GetBytes($"[Default Applications]\ntext/markdown={Id};\n");
+        File.WriteAllBytes(outside, outsideBytes);
+        // In ConfigHome, a name other than mimeapps.list or <desktop>-mimeapps.list, or a subdirectory, is ignored too.
+        var oddName = Path.Combine(ConfigHome, "notes.mimeapps.list");
+        File.WriteAllBytes(oddName, outsideBytes);
+        var nested = Path.Combine(ConfigHome, "sub", "mimeapps.list");
+        Directory.CreateDirectory(Path.GetDirectoryName(nested)!);
+        File.WriteAllBytes(nested, outsideBytes);
+
+        var record = ReadRecord();
+        foreach (var path in new[] { outside, oddName, nested })
+        {
+            record.Snapshot.Add(new MimeEntrySnapshot
+            {
+                ListFile = path, MimeType = "text/markdown", PreviousValue = null, ListFileExisted = false,
+            });
+        }
+
+        File.WriteAllText(RecordFile, System.Text.Json.JsonSerializer.Serialize(
+            record, LinuxAssociationJsonContext.Default.LinuxAssociationRecord));
+
+        Assert.Equal(AssociationOutcome.Disabled, Create().Disable().Outcome);
+
+        Assert.Equal(outsideBytes, File.ReadAllBytes(outside));
+        Assert.Equal(outsideBytes, File.ReadAllBytes(oddName));
+        Assert.Equal(outsideBytes, File.ReadAllBytes(nested));
+        Assert.False(File.Exists(MimeApps));
     }
 
     [Fact]

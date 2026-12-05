@@ -55,6 +55,7 @@ public sealed class ProcessRunner : IProcessRunner
                 return new ProcessResult(-1, string.Empty);
             }
 
+            var watch = Stopwatch.StartNew();
             var output = process.StandardOutput.ReadToEndAsync();
             // Stderr is redirected only so it cannot reach the console; drain it so the child never blocks.
             _ = process.StandardError.ReadToEndAsync();
@@ -64,8 +65,15 @@ public sealed class ProcessRunner : IProcessRunner
                 return new ProcessResult(-1, string.Empty);
             }
 
-            // Parameterless WaitForExit flushes the redirected streams.
-            process.WaitForExit();
+            // Stdout ends only when every writer closes it: a background grandchild that inherited the pipe can
+            // keep it open long after the child exits, so the read gets only the time left.
+            var remaining = timeout - watch.Elapsed;
+            // The wait handle never throws; a faulted read surfaces from GetResult as an IOException below.
+            if (!((IAsyncResult)output).AsyncWaitHandle.WaitOne(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero))
+            {
+                return new ProcessResult(-1, string.Empty);
+            }
+
             return new ProcessResult(process.ExitCode, output.GetAwaiter().GetResult());
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException

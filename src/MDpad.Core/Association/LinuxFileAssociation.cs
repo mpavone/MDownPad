@@ -18,6 +18,8 @@ public sealed class LinuxFileAssociation(
     private static readonly TimeSpan HelperTimeout = TimeSpan.FromSeconds(10);
     private const string MainListName = "mimeapps.list";
 
+    private const string OverriddenError = "Another setting overrides the default application for Markdown files.";
+
     private string ApplicationsDir => Path.Combine(paths.DataHome, "applications");
 
     private string DesktopFilePath => Path.Combine(ApplicationsDir, DesktopEntry.DesktopId);
@@ -76,7 +78,9 @@ public sealed class LinuxFileAssociation(
         Dictionary<string, byte[]?>? listBytes = null;
         try
         {
-            // 1. Snapshot the user's own entries; a record from an earlier enable keeps its original values.
+            // 1. Snapshot the user's own entries. A record from an earlier enable keeps its values while they
+            // still point to MDpad; an entry the user has since set to another app replaces the old value, so
+            // Disable puts back their latest choice. ListFileExisted always comes from the first enable.
             // The raw bytes (null = absent) let a failed enable put every list file back as it was.
             var lists = ListFiles();
             listBytes = lists.ToDictionary(l => l, l => File.Exists(l) ? File.ReadAllBytes(l) : null);
@@ -86,12 +90,18 @@ public sealed class LinuxFileAssociation(
                 var parsed = MimeAppsList.Parse(ReadList(list).Text);
                 foreach (var mime in MarkdownTypes.MimeTypes)
                 {
-                    if (snapshot.Any(s => s.ListFile == list && s.MimeType == mime))
+                    var current = parsed.Get(MimeAppsList.DefaultSection, mime);
+                    var earlier = snapshot.FirstOrDefault(s => s.ListFile == list && s.MimeType == mime);
+                    if (earlier is not null)
                     {
+                        if (current is not null && !IsOurs(current))
+                        {
+                            earlier.PreviousValue = current;
+                        }
+
                         continue;
                     }
 
-                    var current = parsed.Get(MimeAppsList.DefaultSection, mime);
                     snapshot.Add(new MimeEntrySnapshot
                     {
                         ListFile = list,
@@ -111,17 +121,22 @@ public sealed class LinuxFileAssociation(
             createdDesktop = !File.Exists(DesktopFilePath);
             WriteAtomic(DesktopFilePath, DesktopEntry.Build(exePath));
 
-            // 3. Helpers; a missing or failing xdg-mime falls back to editing mimeapps.list below.
+            // 3. Helpers. Whatever xdg-mime did (or if it is missing or fails), step 4 makes sure mimeapps.list
+            // names MDpad.
             var xdgMime = Tool("xdg-mime");
-            var xdgMimeSucceeded = xdgMime is not null && runner.Run(
-                xdgMime, ["default", DesktopEntry.DesktopId, .. MarkdownTypes.MimeTypes], HelperEnvironment, HelperTimeout)
-                .ExitCode == 0;
+            if (xdgMime is not null)
+            {
+                runner.Run(
+                    xdgMime, ["default", DesktopEntry.DesktopId, .. MarkdownTypes.MimeTypes], HelperEnvironment, HelperTimeout);
+            }
+
             UpdateDesktopDatabase();
 
-            // 4. Entries that would still override ours.
+            // 4. mimeapps.list always names MDpad; a desktop-specific entry that would still override it is
+            // updated too.
             foreach (var list in lists)
             {
-                var force = list == MainList && !xdgMimeSucceeded;
+                var force = list == MainList;
                 var (text, bom) = ReadList(list);
                 var parsed = MimeAppsList.Parse(text);
                 foreach (var mime in MarkdownTypes.MimeTypes)
@@ -136,28 +151,40 @@ public sealed class LinuxFileAssociation(
                 WriteListIfChanged(list, text, parsed.ToString(), bom);
             }
 
-            // 5. Record last: it exists only when the association is complete.
+            // 5. Verify (§5.5 step 8): a setting MDpad does not own (e.g. a system-wide desktop list) may still win.
+            if (EffectiveDefault() != DesktopEntry.DesktopId)
+            {
+                RollBack(listBytes, createdDesktop, createdIcon);
+                return new AssociationResult(AssociationOutcome.Failed, OverriddenError);
+            }
+
+            // 6. Record last: it exists only when the association is complete.
             WriteRecord(new LinuxAssociationRecord { ExePath = exePath, Snapshot = snapshot });
             return new AssociationResult(AssociationOutcome.Enabled);
         }
         catch (Exception e)
         {
-            if (listBytes is not null)
-            {
-                RestoreLists(listBytes);
-            }
-
-            if (createdDesktop)
-            {
-                TryDelete(DesktopFilePath);
-            }
-
-            if (createdIcon)
-            {
-                TryDelete(IconPath);
-            }
-
+            RollBack(listBytes, createdDesktop, createdIcon);
             return new AssociationResult(AssociationOutcome.Failed, e.Message);
+        }
+    }
+
+    // Undoes a failed enable: every list file back to its bytes, and the files this call created removed.
+    private void RollBack(Dictionary<string, byte[]?>? listBytes, bool createdDesktop, bool createdIcon)
+    {
+        if (listBytes is not null)
+        {
+            RestoreLists(listBytes);
+        }
+
+        if (createdDesktop)
+        {
+            TryDelete(DesktopFilePath);
+        }
+
+        if (createdIcon)
+        {
+            TryDelete(IconPath);
         }
     }
 
@@ -174,7 +201,7 @@ public sealed class LinuxFileAssociation(
             // A corrupt record still lets us remove our files and our [Added Associations] ids.
             var snapshot = ReadRecord()?.Snapshot ?? [];
             var lists = ListFiles()
-                .Concat(snapshot.Select(s => s.ListFile).Where(IsListFileName))
+                .Concat(snapshot.Select(s => s.ListFile).Where(IsOwnListFile))
                 .Distinct(StringComparer.Ordinal)
                 .Where(File.Exists);
             foreach (var list in lists)
@@ -294,8 +321,30 @@ public sealed class LinuxFileAssociation(
         }
     }
 
-    private static bool IsListFileName(string path) =>
-        Path.IsPathFullyQualified(path) && Path.GetFileName(path).EndsWith(MainListName, StringComparison.Ordinal);
+    // A record is plain JSON in the user's data dir: only lists Enable itself could have written are trusted,
+    // i.e. mimeapps.list or <desktop>-mimeapps.list directly in $XDG_CONFIG_HOME.
+    private bool IsOwnListFile(string path)
+    {
+        if (!Path.IsPathFullyQualified(path)
+            || Path.GetDirectoryName(path) is not { } dir
+            || !string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(paths.ConfigHome)),
+                StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var name = Path.GetFileName(path);
+        if (name == MainListName)
+        {
+            return true;
+        }
+
+        var suffix = "-" + MainListName;
+        var desktop = name.EndsWith(suffix, StringComparison.Ordinal) ? name[..^suffix.Length] : "";
+        return desktop.Length > 0 && !desktop.StartsWith('.');
+    }
 
     private string? Tool(string name) => ToolLocator.Find(name, paths.SearchPath, fileExists);
 

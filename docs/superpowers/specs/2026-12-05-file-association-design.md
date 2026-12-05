@@ -72,8 +72,9 @@ Extensions `.md`, `.markdown`, `.mdown` (the same set as the Open dialog filter)
 Settings can be portable, so each copy may have its own settings file. The OS registration, by contrast, is one per user. The record of what MDpad did is therefore stored **with the registration**, not in `AppSettings`:
 - **Windows:** values under `HKCU\Software\MDpad\Association`:
   - the registered exe path;
-  - the list of keys and values MDpad created;
-  - for each extension, whether MDpad set the default value.
+  - `DefaultSetFor`: the extensions whose default value MDpad set.
+
+  The keys and values MDpad creates are not listed in the record: they have fixed names (§5.4), so Disable removes them by name.
 - **Linux:** `$XDG_DATA_HOME/mdpad/association.json`, holding:
   - the registered exe path;
   - the files MDpad wrote;
@@ -121,7 +122,7 @@ Any copy of MDpad can read this record, and use it to repair or disable. The rec
 5. **Set the default:** run `xdg-mime default io.github.mdpad.MDpad.desktop text/markdown text/x-markdown`. Then run `update-desktop-database $XDG_DATA_HOME/applications` if it is available. Helpers are started by absolute path with `ArgumentList` (same hardening as Reveal).
 6. **Desktop-specific lists:** if a desktop-specific list has its own entry for these types, it takes precedence over `mimeapps.list`. Update MDpad's entry there too, so the change is not silently overridden.
 7. **Without `xdg-mime`:** edit `[Default Applications]` in `$XDG_CONFIG_HOME/mimeapps.list` directly, preserving the rest of the file.
-8. **Verify** with `xdg-mime query default text/markdown`, or by reading the lists, then report the result.
+8. **Verify** with `xdg-mime query default text/markdown`, or by reading the lists. If another setting still wins (e.g. a system-wide list), undo the enable like any other failure (lists back byte for byte, created files removed, no record) and report "Another setting overrides the default application for Markdown files."
 9. **Hand-made `mdpad.desktop`:** if the README's manual `mdpad.desktop` was the default, it simply stops being the default. It is left in place.
 
 ### 5.6 Reading the current state
@@ -132,7 +133,7 @@ There are three states: **this copy**, **another existing copy**, or **not MDpad
 ### 5.7 Disable
 Disable is driven by the ownership record, so it works from any copy:
 - **Windows:**
-  - Delete exactly what the record lists: the ProgID, its `OpenWithProgids` values, the extension default values MDpad set, `Software\MDpad\Capabilities`, the `RegisteredApplications` value, and the record itself.
+  - Delete MDpad's fixed-name keys and values: the ProgID, its `OpenWithProgids` values, the extension default values the record's `DefaultSetFor` lists (only while they still name MDpad's ProgID), `Software\MDpad\Capabilities`, the `RegisteredApplications` value, and the record itself.
   - Then call `SHChangeNotify`.
   - If Windows' protected user choice pointed to MDpad, Windows itself asks the user what to use the next time a `.md` file is opened. No association is left broken.
 - **Linux:**
