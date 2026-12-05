@@ -20,22 +20,15 @@ public sealed class RemoteImageCache(
     private readonly ConcurrentDictionary<string, Lazy<Task<string>>> _inFlight = new();
     private readonly object _diskLock = new();
 
+    /// <summary>Downloads (or disk lookups) currently shared by callers. For tests.</summary>
+    internal int InFlightCount => _inFlight.Count;
+
     public async Task<string> GetFileAsync(string url, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var lazy = _inFlight.GetOrAdd(url, u => new Lazy<Task<string>>(() => LoadAsync(u)));
-        try
-        {
-            // The shared download is not tied to one caller's token; each caller only stops waiting.
-            return await lazy.Value.WaitAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (lazy.IsValueCreated && lazy.Value.IsCompleted)
-            {
-                _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<string>>>(url, lazy));
-            }
-        }
+        var lazy = _inFlight.GetOrAdd(url, CreateSharedLoad);
+        // The shared download is not tied to one caller's token; each caller only stops waiting.
+        return await lazy.Value.WaitAsync(ct).ConfigureAwait(false);
     }
 
     public void Invalidate(string url)
@@ -45,6 +38,29 @@ public sealed class RemoteImageCache(
         {
             TryDelete(bin);
             TryDelete(json);
+        }
+    }
+
+    /// <summary>
+    /// The shared load for <paramref name="url"/>. It removes its own entry when it ends, so a result nobody waited
+    /// for (every caller cancelled) is never handed to a later caller.
+    /// </summary>
+    private Lazy<Task<string>> CreateSharedLoad(string url)
+    {
+        Lazy<Task<string>>? lazy = null;
+        lazy = new Lazy<Task<string>>(() => LoadAndForgetAsync(url, lazy!));
+        return lazy;
+    }
+
+    private async Task<string> LoadAndForgetAsync(string url, Lazy<Task<string>> self)
+    {
+        try
+        {
+            return await LoadAsync(url).ConfigureAwait(false);
+        }
+        finally
+        {
+            _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<string>>>(url, self));
         }
     }
 
@@ -101,11 +117,11 @@ public sealed class RemoteImageCache(
     {
         lock (_diskLock)
         {
+            var tmp = bin + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 Directory.CreateDirectory(directory);
                 var now = _time.GetUtcNow().UtcDateTime;
-                var tmp = bin + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 File.WriteAllBytes(tmp, bytes);
                 File.Move(tmp, bin, overwrite: true);
                 File.SetLastAccessTimeUtc(bin, now);
@@ -113,6 +129,7 @@ public sealed class RemoteImageCache(
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                TryDelete(tmp);
                 throw new RemoteImageException("network error");
             }
 

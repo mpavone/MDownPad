@@ -144,4 +144,50 @@ public sealed class RemoteImageCacheTests : IDisposable
         await cache.GetFileAsync(UrlA, CancellationToken.None);
         Assert.Equal(2, handler.RequestCount);
     }
+
+    [Fact]
+    public async Task Get_AfterSoleWaiterCancelled_NextCallFetchesFresh()
+    {
+        var gate = new TaskCompletionSource();
+        var calls = 0;
+        var handler = new FakeHttpHandler(async (_, _) =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                await gate.Task;
+                return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+            }
+
+            return FakeHttpHandler.Ok([5]);
+        });
+        var cache = Create(handler);
+        using var cts = new CancellationTokenSource();
+
+        var abandoned = cache.GetFileAsync(UrlA, cts.Token);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
+        gate.SetResult();
+
+        // The shared download (that nobody waits for any more) forgets itself when it ends.
+        Assert.True(SpinWait.SpinUntil(() => cache.InFlightCount == 0, TimeSpan.FromSeconds(5)));
+        var path = await cache.GetFileAsync(UrlA, CancellationToken.None);
+
+        Assert.Equal(new byte[] { 5 }, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+        Assert.Equal(2, handler.RequestCount);
+    }
+
+    [Fact]
+    public async Task Store_Fails_LeavesNoTempFile()
+    {
+        var handler = FakeHttpHandler.Bytes([1, 2, 3]);
+        var cache = Create(handler);
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(UrlA)));
+        // A directory where the cache file should go makes the final move fail.
+        Directory.CreateDirectory(Path.Combine(_dir, hash + ".bin"));
+
+        var ex = await Assert.ThrowsAsync<RemoteImageException>(() => cache.GetFileAsync(UrlA, CancellationToken.None));
+
+        Assert.Equal("network error", ex.Message);
+        Assert.Empty(Directory.EnumerateFiles(_dir, "*.tmp"));
+    }
 }
