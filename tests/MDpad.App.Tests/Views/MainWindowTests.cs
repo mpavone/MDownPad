@@ -269,6 +269,25 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void TabStrip_CompactHeaders_PlusButtonRightAfterLastTab()
+    {
+        var (window, vm) = ShowWindow();
+        vm.NewTab();
+        vm.NewTab();
+        Dispatcher.UIThread.RunJobs();
+        var last = TabItem(window, 1);
+        var title = last.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("tab-title"));
+        var plus = window.FindControl<Button>("NewTabButton")!;
+
+        Assert.InRange(title.FontSize, 12, 14);
+        Assert.InRange(last.Bounds.Height, 20, 36);
+        var lastRight = last.TranslatePoint(new Point(last.Bounds.Width, 0), window)!.Value.X;
+        var plusLeft = plus.TranslatePoint(new Point(0, 0), window)!.Value.X;
+        Assert.InRange(plusLeft - lastRight, 0, 12);
+        Assert.True(plus.Bounds.Width >= 24 && plus.Bounds.Height >= 24, $"{plus.Bounds}");
+    }
+
+    [AvaloniaFact]
     public void PlusButton_AddsTab()
     {
         var (window, vm) = ShowWindow();
@@ -400,6 +419,28 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal([a, b], vm.Tabs.Select(t => t.FilePath));
     }
 
+    [AvaloniaFact]
+    public void DropFileOnEditor_OpensTabInsteadOfInsertingText()
+    {
+        var (window, vm) = ShowWindow();
+        vm.NewTab();
+        Dispatcher.UIThread.RunJobs();
+        var first = vm.ActiveTab!;
+        var editor = window.ViewFor(first)!.Editor;
+        var b = Write("b.md", "b");
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.CreateFile(LocalFile(b)));
+        var point = Center(window, editor.TextArea);
+
+        window.DragDrop(point, RawDragEventType.DragEnter, data, DragDropEffects.Copy);
+        window.DragDrop(point, RawDragEventType.DragOver, data, DragDropEffects.Copy);
+        window.DragDrop(point, RawDragEventType.Drop, data, DragDropEffects.Copy);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("", first.Document.Text);
+        Assert.Equal(b, vm.ActiveTab!.FilePath);
+    }
+
     // ---- Title and status bar ----
 
     [AvaloniaFact]
@@ -460,6 +501,24 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(2, vm.Tabs.Count);
         Assert.Contains(vm, _workspace.Windows);
         Assert.Equal([$"AskSaveAll:{vm.Tabs[0].DisplayName},{vm.Tabs[1].DisplayName}"], _dialogs.Calls);
+    }
+
+    [AvaloniaFact]
+    public void Closing_AsksWithTheClosingWindowAsDialogOwner()
+    {
+        var (first, firstVm) = ShowWindow();
+        firstVm.NewTab();
+        firstVm.ActiveTab!.Document.Insert(0, "draft");
+        var (_, secondVm) = ShowWindow();
+        _workspace.LastActiveWindow = secondVm;
+        MainWindowViewModel? ownerWhenAsked = null;
+        _dialogs.OnCall = _ => ownerWhenAsked = _workspace.LastActiveWindow;
+        _dialogs.SaveChoices.Enqueue(SaveChoice.Cancel);
+
+        first.Close();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Same(firstVm, ownerWhenAsked);
     }
 
     [AvaloniaFact]
@@ -575,6 +634,74 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal("Default", Application.Current!.RequestedThemeVariant!.Key.ToString());
     }
 
+    // ---- Edit menu follows the visible pane ----
+
+    [AvaloniaFact]
+    public void PreviewMode_CutPasteUndoRedo_AreDisabledAndDoNothing()
+    {
+        var (window, vm) = ShowWindow();
+        var tab = OpenAndShow(vm, "a.md", "first line\nsecond line");
+        var view = window.ViewFor(tab)!;
+        tab.Document.Insert(0, "x");
+        tab.Document.Remove(0, 1);
+        _clipboard.Texts.Clear();
+        Assert.Equal(ViewMode.Preview, tab.ViewMode);
+
+        foreach (var name in new[] { "CutItem", "PasteItem", "UndoItem", "RedoItem" })
+        {
+            var item = window.FindControl<MenuItem>(name)!;
+            Assert.False(item.IsEffectivelyEnabled, name);
+            ClickMenu(item);
+        }
+
+        Assert.Equal("first line\nsecond line", tab.Document.Text);
+        Assert.Equal(0, view.Editor.SelectionLength);
+        Assert.Empty(_clipboard.Texts);
+    }
+
+    [AvaloniaFact]
+    public void PreviewMode_CopyCopiesPreviewSelection_SelectAllCopiesWholeDocument()
+    {
+        var (window, vm) = ShowWindow();
+        var tab = OpenAndShow(vm, "a.md", "# Title\n\nSome **bold** text.");
+        var view = window.ViewFor(tab)!;
+        var block = view.Preview.GetVisualDescendants().OfType<SelectableTextBlock>()
+            .First(b => b.Inlines?.Count > 0 && TextOf(b).StartsWith("Some", StringComparison.Ordinal));
+        block.SelectionStart = 0;
+        block.SelectionEnd = 4;
+
+        ClickMenu(window.FindControl<MenuItem>("CopyItem")!);
+        Assert.Equal("Some", _clipboard.Text);
+
+        ClickMenu(window.FindControl<MenuItem>("SelectAllItem")!);
+        Assert.Equal("Title\n\nSome bold text.", _clipboard.Text?.ReplaceLineEndings("\n").TrimEnd());
+        Assert.Equal(0, view.Editor.SelectionLength);
+    }
+
+    [AvaloniaFact]
+    public void SplitMode_EditMenuActsOnTheEditor()
+    {
+        var (window, vm) = ShowWindow();
+        var tab = OpenAndShow(vm, "a.md", "first line\nsecond line");
+        tab.ViewMode = ViewMode.Split;
+        Dispatcher.UIThread.RunJobs();
+        var editor = window.ViewFor(tab)!.Editor;
+        foreach (var name in new[] { "CutItem", "PasteItem", "UndoItem", "RedoItem", "CopyItem", "SelectAllItem" })
+        {
+            Assert.True(window.FindControl<MenuItem>(name)!.IsEffectivelyEnabled, name);
+        }
+
+        ClickMenu(window.FindControl<MenuItem>("SelectAllItem")!);
+        Assert.Equal(tab.Document.TextLength, editor.SelectionLength);
+
+        editor.Select(0, 5);
+        ClickMenu(window.FindControl<MenuItem>("CutItem")!);
+        Assert.Equal(" line\nsecond line", tab.Document.Text);
+
+        ClickMenu(window.FindControl<MenuItem>("UndoItem")!);
+        Assert.Equal("first line\nsecond line", tab.Document.Text);
+    }
+
     // ---- Other menu items ----
 
     [AvaloniaFact]
@@ -667,6 +794,24 @@ public sealed class MainWindowTests : IDisposable
         item.IsChecked = isChecked;
         Dispatcher.UIThread.RunJobs();
     }
+
+    /// <summary>A menu item's Click handlers (raised directly, as a disabled item would never be clicked by the user).</summary>
+    private static void ClickMenu(MenuItem item)
+    {
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private DocumentViewModel OpenAndShow(MainWindowViewModel vm, string name, string text)
+    {
+        _workspace.OpenPaths([Write(name, text)]);
+        WaitUntil(() => vm.ActiveTab?.Parsed is not null);
+        Dispatcher.UIThread.RunJobs();
+        return vm.ActiveTab!;
+    }
+
+    private static string TextOf(TextBlock block) =>
+        string.Concat(block.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
 
     private static void ClickAt(Window window, Control control)
     {

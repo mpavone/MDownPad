@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Markdig.Syntax;
 using MDpad.App.Services;
 using MDpad.Core.Markdown;
@@ -208,6 +209,21 @@ public sealed partial class PreviewPanel : UserControl
         }
 
         return false;
+    }
+
+    /// <summary>The text selected in the preview (selection stays within one block), or null when nothing is
+    /// selected. The focused block wins over others that still show a selection.</summary>
+    public string? GetSelectedText()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is SelectableTextBlock focused
+            && this.IsVisualAncestorOf(focused) && HasSelection(focused))
+        {
+            return focused.SelectedText;
+        }
+
+        return this.GetVisualDescendants().OfType<SelectableTextBlock>().FirstOrDefault(HasSelection)?.SelectedText;
+
+        static bool HasSelection(SelectableTextBlock block) => block.SelectionStart != block.SelectionEnd;
     }
 
     /// <summary>The plain text of the whole current document (what Ctrl+A copies).</summary>

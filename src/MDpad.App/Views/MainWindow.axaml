@@ -13,8 +13,24 @@
     <Style Selector="DockPanel.tab-header">
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <!-- Compact tabs: the Fluent TabStripItem defaults (24 px text, 48 px height) suit page headers, not documents. -->
+    <Style Selector="TabStrip#TabStrip > TabStripItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="10,2,6,2" />
+    </Style>
     <Style Selector="DockPanel.tab-header TextBlock.tab-title">
       <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.new-tab">
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="4,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.tab-close">
       <Setter Property="Background" Value="Transparent" />
@@ -46,12 +62,12 @@
         <MenuItem x:Name="ExitItem" Header="E_xit" />
       </MenuItem>
       <MenuItem Header="_Edit">
-        <MenuItem x:Name="UndoItem" Header="_Undo" InputGesture="Ctrl+Z" />
-        <MenuItem x:Name="RedoItem" Header="_Redo" InputGesture="Ctrl+Y" />
+        <MenuItem x:Name="UndoItem" Header="_Undo" InputGesture="Ctrl+Z" IsEnabled="{Binding IsEditorShown}" />
+        <MenuItem x:Name="RedoItem" Header="_Redo" InputGesture="Ctrl+Y" IsEnabled="{Binding IsEditorShown}" />
         <Separator />
-        <MenuItem x:Name="CutItem" Header="Cu_t" InputGesture="Ctrl+X" />
+        <MenuItem x:Name="CutItem" Header="Cu_t" InputGesture="Ctrl+X" IsEnabled="{Binding IsEditorShown}" />
         <MenuItem x:Name="CopyItem" Header="_Copy" InputGesture="Ctrl+C" />
-        <MenuItem x:Name="PasteItem" Header="_Paste" InputGesture="Ctrl+V" />
+        <MenuItem x:Name="PasteItem" Header="_Paste" InputGesture="Ctrl+V" IsEnabled="{Binding IsEditorShown}" />
         <MenuItem x:Name="SelectAllItem" Header="Select _All" InputGesture="Ctrl+A" />
         <Separator />
         <MenuItem x:Name="FindItem" Header="_Find" InputGesture="Ctrl+F" />
@@ -100,10 +116,9 @@
       <TextBlock x:Name="StatusText" Text="{Binding StatusText}" />
     </Border>
 
-    <DockPanel DockPanel.Dock="Top">
-      <Button x:Name="NewTabButton" DockPanel.Dock="Right" Content="+" Margin="4,2"
-              ToolTip.Tip="New Tab (Ctrl+N)" Command="{Binding NewTabCommand}" />
-      <TabStrip x:Name="TabStrip" ItemsSource="{Binding Tabs}">
+    <!-- The [+] button follows the last tab. -->
+    <DockPanel DockPanel.Dock="Top" LastChildFill="False">
+      <TabStrip x:Name="TabStrip" DockPanel.Dock="Left" ItemsSource="{Binding Tabs}">
         <TabStrip.ItemTemplate>
           <DataTemplate x:DataType="vm:DocumentViewModel">
             <DockPanel Classes="tab-header" ToolTip.Tip="{Binding FilePath}">
@@ -126,6 +141,8 @@
           </DataTemplate>
         </TabStrip.ItemTemplate>
       </TabStrip>
+      <Button x:Name="NewTabButton" DockPanel.Dock="Left" Classes="new-tab" Content="+"
+              ToolTip.Tip="New Tab (Ctrl+N)" Command="{Binding NewTabCommand}" />
     </DockPanel>
 
     <Border DockPanel.Dock="Top" Padding="8,4" BorderThickness="0,0,0,1"

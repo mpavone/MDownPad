@@ -52,6 +52,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
                 OnPropertyChanged(nameof(Title));
                 OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(IsEditorShown));
             }
         }
     }
@@ -66,6 +67,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         : string.Empty;
 
     public bool IsEmpty => Tabs.Count == 0;
+
+    /// <summary>True when the active tab shows its editor (Edit or Split mode): the editing commands target it.</summary>
+    public bool IsEditorShown => ActiveTab is { ViewMode: not ViewMode.Preview };
 
     /// <summary>The workspace this window belongs to.</summary>
     internal Workspace Workspace => _workspace;
@@ -322,6 +326,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             or nameof(DocumentViewModel.Encoding) or nameof(DocumentViewModel.LineEnding) or null or "")
         {
             OnPropertyChanged(nameof(StatusText));
+        }
+
+        if (e.PropertyName is nameof(DocumentViewModel.ViewMode) or null or "")
+        {
+            OnPropertyChanged(nameof(IsEditorShown));
         }
     }
 
