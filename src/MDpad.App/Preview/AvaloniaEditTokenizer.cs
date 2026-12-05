@@ -19,7 +19,30 @@ public sealed class AvaloniaEditTokenizer : ICodeTokenizer
     {
     }
 
-    public IReadOnlyList<CodeToken>? Tokenize(string? info, string code)
+    public IReadOnlyList<CodeToken>? Tokenize(string? info, string code) =>
+        Tokenize(info, code, name =>
+        {
+            EnsureRegistered();
+            return HighlightingManager.Instance.GetDefinition(name);
+        });
+
+    /// <summary>Test seam: <paramref name="getDefinition"/> looks the language's definition up. Any failure (a
+    /// broken xshd, ...) leaves the block plain.</summary>
+    internal IReadOnlyList<CodeToken>? Tokenize(string? info, string code, Func<string, IHighlightingDefinition?> getDefinition)
+    {
+        try
+        {
+            return TokenizeCore(info, code, getDefinition);
+        }
+        // Deliberately catches everything: highlighting must never turn a code block into an error box.
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static IReadOnlyList<CodeToken>? TokenizeCore(
+        string? info, string code, Func<string, IHighlightingDefinition?> getDefinition)
     {
         var language = CodeLanguages.Resolve(info);
         if (language is null || code.Length > CodeLanguages.MaxChars)
@@ -33,8 +56,7 @@ public sealed class AvaloniaEditTokenizer : ICodeTokenizer
             return null;
         }
 
-        EnsureRegistered();
-        var definition = HighlightingManager.Instance.GetDefinition(language);
+        var definition = getDefinition(language);
         if (definition is null)
         {
             return null;

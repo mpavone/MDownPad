@@ -235,6 +235,30 @@ public sealed class RemoteImageTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void ReadyFileDeletedAgain_NoSecondRefetch_FailsCacheFull_UntilForgotten()
+    {
+        var panel = Show();
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA})"), Context());
+        WaitUntil(() => _service.GetState(UrlA, out _) == RemoteImageState.Ready);
+        _service.GetState(UrlA, out var file);
+        File.Delete(file!);
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA}) one"), Context());
+        WaitUntil(() => _service.GetState(UrlA, out _) == RemoteImageState.Ready);
+        _service.GetState(UrlA, out file);
+        File.Delete(file!);
+
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA}) two"), Context());
+
+        Assert.Equal(RemoteImageState.Failed, _service.GetState(UrlA, out var reason));
+        Assert.Equal("cache full", reason);
+        Assert.Equal(2, _handler.RequestCount);
+
+        _service.ForgetFailures([UrlA]);
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA}) three"), Context());
+        Assert.NotEqual(RemoteImageState.Failed, _service.GetState(UrlA, out _));
+    }
+
+    [AvaloniaFact]
     public void Download_RunsOffTheUiThread()
     {
         bool? onUiThread = null;

@@ -136,6 +136,19 @@ public sealed class HtmlExporterTests : IDisposable
         Assert.Contains("href=\"other.md#a\"", html);
     }
 
+    [Theory]
+    [InlineData("//host/path")]
+    [InlineData("\\\\host\\share")]
+    [InlineData("/\\host/x")]
+    [InlineData("\\/host/x")]
+    [InlineData("/ /host/x")]
+    public void Export_NetworkPathLinks_LoseTheirHref(string url)
+    {
+        var html = Export($"[x](<{url.Replace("\\", "\\\\")}>)");
+
+        Assert.DoesNotContain("href=", html, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Export_CodeTokens_BecomeSpans()
     {

@@ -109,15 +109,35 @@ public class PlatformLauncherTests
     [InlineData("//server/share/x.html")]
     public void OpenFile_NotAnAbsoluteHtmlFile_Ignored(string path)
     {
-        Launcher(HostOs.Linux).OpenFile(path);
+        Assert.False(Launcher(HostOs.Linux).OpenFile(path));
 
         Assert.Empty(_started);
     }
 
     [Fact]
+    public void OpenFile_Linux_XdgOpenMissing_ReturnsFalse()
+    {
+        _existingFiles.Clear();
+        _searchPath = "bin";
+
+        Assert.False(Launcher(HostOs.Linux).OpenFile("/tmp/a.html"));
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public void OpenFile_StartThrows_ReturnsFalse()
+    {
+        var launcher = new PlatformLauncher(
+            _ => throw new System.ComponentModel.Win32Exception("no browser"), HostOs.Linux, FakeWindowsDir,
+            () => _searchPath, _existingFiles.Contains);
+
+        Assert.False(launcher.OpenFile("/tmp/a.html"));
+    }
+
+    [Fact]
     public void OpenFile_Linux_PassesPathAsSingleArgument()
     {
-        Launcher(HostOs.Linux).OpenFile("/tmp/my preview/a.html");
+        Assert.True(Launcher(HostOs.Linux).OpenFile("/tmp/my preview/a.html"));
 
         var info = Assert.Single(_started);
         Assert.False(info.UseShellExecute);

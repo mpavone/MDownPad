@@ -28,6 +28,9 @@ public sealed class RemoteImageService(RemoteImageCache cache)
     private readonly Dictionary<string, (RemoteImageState State, string? Detail, long Version)> _states =
         new(StringComparer.Ordinal);
 
+    /// <summary>URLs already refetched automatically after their cached file went missing.</summary>
+    private readonly HashSet<string> _refetched = new(StringComparer.Ordinal);
+
     /// <summary>Bumped at every finished download or failure, so each outcome gets its own <see cref="KeyToken"/>.</summary>
     private long _version;
 
@@ -82,6 +85,14 @@ public sealed class RemoteImageService(RemoteImageCache cache)
     /// </summary>
     public void Refetch(string url)
     {
+        // At most one automatic refetch per URL: with the cache cap evicting the oldest-accessed files, a missing
+        // file would otherwise loop on re-downloads. Later it fails (retried on reload like other failures).
+        if (!_refetched.Add(url))
+        {
+            _states[url] = (RemoteImageState.Failed, "cache full", ++_version);
+            return;
+        }
+
         _states.Remove(url);
         Request(url);
     }
@@ -106,6 +117,7 @@ public sealed class RemoteImageService(RemoteImageCache cache)
             if (_states.TryGetValue(url, out var entry) && entry.State == RemoteImageState.Failed)
             {
                 _states.Remove(url);
+                _refetched.Remove(url);
             }
         }
     }

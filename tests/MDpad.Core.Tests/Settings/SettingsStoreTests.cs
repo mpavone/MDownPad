@@ -32,6 +32,20 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_OldFileWithoutLoadRemoteImages_DefaultsToFalseAndKeepsOtherValues()
+    {
+        var path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "Zoom": 1.5, "Theme": "Dark", "WordWrap": false }""");
+
+        var s = new SettingsStore(path).Load();
+
+        Assert.False(s.LoadRemoteImages);
+        Assert.Equal(1.5, s.Zoom);
+        Assert.Equal(ThemePreference.Dark, s.Theme);
+        Assert.False(s.WordWrap);
+    }
+
+    [Fact]
     public void Load_CorruptJson_ReturnsDefaults()
     {
         var path = Path.Combine(_dir, "s.json");

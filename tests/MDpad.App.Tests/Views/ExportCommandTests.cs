@@ -197,6 +197,39 @@ public sealed class ExportCommandTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task OpenInBrowser_BrowserNotLaunchable_ShowsErrorWithFilePath()
+    {
+        var cache = Path.Combine(_dir, "cache");
+        var commands = new HtmlExportCommands(
+            _dialogs,
+            new PlatformLauncher(_ => throw new System.ComponentModel.Win32Exception("none"), HostOs.Linux, "",
+                () => "", p => p == PlatformLauncher.FallbackXdgOpen),
+            _settings,
+            cache);
+
+        await commands.OpenInBrowserAsync(Tab("# x"));
+
+        var error = Assert.Single(_dialogs.Errors);
+        Assert.Contains(HtmlExportCommands.PreviewDirectory(cache), error);
+        Assert.Contains(".html", error);
+    }
+
+    [AvaloniaFact]
+    public async Task OpenInBrowser_XdgOpenMissing_ShowsError()
+    {
+        var commands = new HtmlExportCommands(
+            _dialogs,
+            new PlatformLauncher(_started.Add, HostOs.Linux, "", () => "", _ => false),
+            _settings,
+            Path.Combine(_dir, "cache"));
+
+        await commands.OpenInBrowserAsync(Tab("# x"));
+
+        Assert.Empty(_started);
+        Assert.Contains(".html", Assert.Single(_dialogs.Errors));
+    }
+
+    [AvaloniaFact]
     public void CtrlShiftE_InvokesExport()
     {
         var (window, _) = ShowWindow();

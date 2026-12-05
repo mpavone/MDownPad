@@ -51,7 +51,11 @@ public sealed class HtmlExportCommands(
             Directory.CreateDirectory(directory);
             var file = Path.Combine(directory, key[..16].ToLowerInvariant() + ".html");
             await File.WriteAllBytesAsync(file, Utf8NoBom.GetBytes(html));
-            launcher.OpenFile(file);
+            if (!launcher.OpenFile(file))
+            {
+                dialogs.ShowError(
+                    $"Could not open the preview in a browser. The file was written to {file}; you can open it by hand.");
+            }
         }
         // Called from async event handlers: nothing may escape and crash the app.
         catch (Exception ex)

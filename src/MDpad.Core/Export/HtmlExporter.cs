@@ -215,6 +215,13 @@ public static partial class HtmlExporter
         }
 
         var normalized = string.Concat(url.Where(c => c > ' '));
+        // Network paths (//host, \\host, and mixes): under a file: base they would resolve to file://host/… (SMB on
+        // Windows). The preview rejects them too (LinkResolver.Resolve).
+        if (normalized.Length >= 2 && normalized[0] is ('/' or '\\') && normalized[1] is ('/' or '\\'))
+        {
+            return false;
+        }
+
         var match = SchemeRegex().Match(normalized);
         return !match.Success || match.Groups[1].Value.ToLowerInvariant() is "http" or "https" or "mailto";
     }

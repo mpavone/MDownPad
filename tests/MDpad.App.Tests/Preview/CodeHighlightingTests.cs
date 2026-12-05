@@ -30,6 +30,15 @@ public sealed class CodeHighlightingTests
     private static Run RunWith(Control root, string text) =>
         Assert.Single(Runs(root), r => r.Text == text);
 
+    [Fact]
+    public void Tokenize_DefinitionLookupThrows_ReturnsNull()
+    {
+        var tokens = AvaloniaEditTokenizer.Instance.Tokenize(
+            "cs", "var x;", _ => throw new InvalidOperationException("bad xshd"));
+
+        Assert.Null(tokens);
+    }
+
     [AvaloniaFact]
     public void CSharpBlock_HasKeywordAndStringRuns()
     {

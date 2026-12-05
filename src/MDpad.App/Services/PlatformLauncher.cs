@@ -73,15 +73,16 @@ public sealed class PlatformLauncher
     }
 
     /// <summary>Opens a local .html file (the browser preview) with the system handler, normally the default browser.
-    /// Anything else (other extensions, relative or network paths) is ignored, so this never runs a program.</summary>
-    public void OpenFile(string path)
+    /// Anything else (other extensions, relative or network paths) is ignored, so this never runs a program.
+    /// Returns false when nothing was started (filtered out, no launcher, or the start failed).</summary>
+    public bool OpenFile(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl) || !Path.IsPathFullyQualified(path)
             || (path.Length >= 2 && path[0] is ('/' or '\\') && path[1] is ('/' or '\\'))
             || !(path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
                  || path.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)))
         {
-            return;
+            return false;
         }
 
         var info = new ProcessStartInfo { UseShellExecute = false };
@@ -98,7 +99,7 @@ public sealed class PlatformLauncher
             default:
                 if (FindXdgOpen() is not { } xdgOpen)
                 {
-                    return;
+                    return false;
                 }
 
                 info.FileName = xdgOpen;
@@ -106,7 +107,7 @@ public sealed class PlatformLauncher
                 break;
         }
 
-        TryStart(info);
+        return TryStart(info);
     }
 
     /// <summary>Shows a local file in the system file manager (Linux: opens its folder). Never opens the file itself.</summary>
@@ -167,15 +168,17 @@ public sealed class PlatformLauncher
     /// <summary>xdg-open from the absolute PATH entries only (empty and relative ones are skipped), else /usr/bin.</summary>
     private string? FindXdgOpen() => ToolLocator.Find("xdg-open", _getSearchPath(), _fileExists);
 
-    private void TryStart(ProcessStartInfo info)
+    private bool TryStart(ProcessStartInfo info)
     {
         try
         {
             _start(info);
+            return true;
         }
         // A missing handler (no browser, no xdg-open) must not crash the app.
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or PlatformNotSupportedException)
         {
+            return false;
         }
     }
 }
