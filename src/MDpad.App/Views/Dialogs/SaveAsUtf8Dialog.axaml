@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="using:MDpad.App.Views.Dialogs"
+        x:Class="MDpad.App.Views.Dialogs.SaveAsUtf8Dialog"
+        x:DataType="dialogs:SaveAsUtf8Dialog"
+        x:CompileBindings="True"
+        Title="MDpad"
+        SizeToContent="WidthAndHeight" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" MinWidth="380">
+  <StackPanel Margin="20" Spacing="16">
+    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="480" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="SaveButton" Content="Save as UTF-8" IsDefault="True" />
+      <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" />
+    </StackPanel>
+  </StackPanel>
+</Window>

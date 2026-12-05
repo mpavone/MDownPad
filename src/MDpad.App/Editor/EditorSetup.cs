@@ -8,12 +8,15 @@ using MDpad.Core.Settings;
 namespace MDpad.App.Editor;
 
 /// <summary>Applies MDpad's editor look and behaviour: Markdown highlighting, line numbers, current-line
-/// highlight, word wrap and a monospace font.</summary>
+/// highlight, word wrap and a monospace font scaled by the zoom.</summary>
 public static class EditorSetup
 {
     /// <summary>Preferred monospace fonts, in order (Windows, macOS, Linux).</summary>
     private static readonly string[] MonospaceFonts =
         ["Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono", "Liberation Mono"];
+
+    /// <summary>The editor's font size at zoom 1.</summary>
+    public const double BaseFontSize = 14;
 
     private const string FallbackFont = "monospace";
 
@@ -29,6 +32,7 @@ public static class EditorSetup
         editor.Options.HighlightCurrentLine = true;
         editor.WordWrap = settings.WordWrap;
         editor.FontFamily = new FontFamily(s_font.Value);
+        editor.FontSize = BaseFontSize * Math.Clamp(settings.Zoom, AppSettings.MinZoom, AppSettings.MaxZoom);
     }
 
     /// <summary>The first of the preferred monospace fonts that is installed (names compared ignoring case), else

@@ -11,14 +11,20 @@ namespace MDpad.App.ViewModels;
 /// </summary>
 public sealed class Workspace
 {
+    private bool _confirming;
+
     public Workspace(DocumentServices services, AppSettings settings)
     {
         Services = services;
         Settings = settings;
+        LastScrollSyncOnMode = settings.ScrollSync == ScrollSyncMode.Off ? ScrollSyncMode.EditorToPreview : settings.ScrollSync;
     }
 
     /// <summary>Raised when a window should be brought to the front (an already open file was activated in it).</summary>
     public event Action<MainWindowViewModel>? ActivateWindowRequested;
+
+    /// <summary>Raised after a setting (theme, zoom, word wrap, scroll sync) was changed from the UI.</summary>
+    public event EventHandler? SettingsChanged;
 
     public ObservableCollection<MainWindowViewModel> Windows { get; } = [];
 
@@ -28,6 +34,9 @@ public sealed class Workspace
     internal DocumentServices Services { get; }
 
     internal AppSettings Settings { get; }
+
+    /// <summary>The scroll sync mode the toolbar toggle turns back on (the last mode other than Off).</summary>
+    internal ScrollSyncMode LastScrollSyncOnMode { get; set; }
 
     /// <summary>Adds a window without tabs.</summary>
     public MainWindowViewModel CreateWindow()
@@ -99,8 +108,40 @@ public sealed class Workspace
     /// dialog is shown: a document that became dirty meanwhile, or dirty again after being saved, is asked
     /// about again. Only documents the user chose to discard may be closed while dirty. The caller must close
     /// exactly <paramref name="documents"/>() right after a true result, without awaiting in between.
+    /// Only one confirmation runs at a time (dialogs owned by one window leave the other windows usable): while one
+    /// is in progress, another one is refused (false) unless none of its documents is dirty.
     /// </summary>
     internal async Task<bool> ConfirmDiscardAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
+    {
+        if (_confirming)
+        {
+            return !documents().Any(d => d.IsDirty);
+        }
+
+        _confirming = true;
+        try
+        {
+            return await AskAboutDirtyAsync(documents);
+        }
+        finally
+        {
+            _confirming = false;
+        }
+    }
+
+    /// <summary>Raises <see cref="SettingsChanged"/> after a setting was changed from the UI; every window's
+    /// settings-backed properties are refreshed first.</summary>
+    internal void NotifySettingsChanged()
+    {
+        foreach (var window in Windows)
+        {
+            window.OnSettingsChanged();
+        }
+
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task<bool> AskAboutDirtyAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
     {
         var discarded = new HashSet<DocumentViewModel>();
         while (true)

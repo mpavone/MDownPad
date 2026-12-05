@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using MDpad.App.ViewModels;
 using MDpad.App.Views;
 using MDpad.Core.Settings;
 
@@ -35,7 +36,32 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            var workspace = Services.Workspace;
+            // Every window the workspace adds (startup, File → New Window) gets its view; views close themselves when
+            // the workspace removes their window.
+            workspace.Windows.CollectionChanged += (_, e) =>
+            {
+                foreach (var window in e.NewItems?.OfType<MainWindowViewModel>() ?? [])
+                {
+                    new MainWindow { DataContext = window }.Show();
+                }
+            };
+
+            var first = workspace.CreateWindow();
+            workspace.LastActiveWindow = first;
+            desktop.MainWindow = desktop.Windows.OfType<MainWindow>().First(w => ReferenceEquals(w.DataContext, first));
+
+            // Command-line files (Task 24 adds forwarding from later launches); without any, one empty tab.
+            var paths = desktop.Args ?? [];
+            if (paths.Length > 0)
+            {
+                workspace.OpenPaths(paths);
+            }
+
+            if (first.Tabs.Count == 0)
+            {
+                first.NewTab();
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

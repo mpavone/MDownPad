@@ -1,20 +1,157 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MDpad.App.ViewModels"
+        xmlns:views="using:MDpad.App.Views"
+        xmlns:settings="using:MDpad.Core.Settings"
         x:Class="MDpad.App.Views.MainWindow"
-        x:DataType="Window"
-        Title="MDpad"
-        Width="900" Height="640">
+        x:DataType="vm:MainWindowViewModel"
+        x:CompileBindings="True"
+        Title="{Binding Title, FallbackValue=MDpad}"
+        Width="1000" Height="700"
+        DragDrop.AllowDrop="True">
+  <Window.Styles>
+    <Style Selector="DockPanel.tab-header">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="DockPanel.tab-header TextBlock.tab-title">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tab-close">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Margin" Value="6,0,0,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.view-modes > RadioButton">
+      <Setter Property="Padding" Value="12,3" />
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
+  </Window.Styles>
+
   <DockPanel>
     <Menu x:Name="MainMenu" DockPanel.Dock="Top">
-      <MenuItem Header="_File" />
-      <MenuItem Header="_Edit" />
-      <MenuItem Header="_View" />
-      <MenuItem Header="_Help" />
+      <MenuItem x:Name="FileMenu" Header="_File">
+        <MenuItem Header="New _Tab" InputGesture="Ctrl+N" Command="{Binding NewTabCommand}" />
+        <MenuItem Header="New _Window" InputGesture="Ctrl+Shift+N" Command="{Binding NewWindowCommand}" />
+        <MenuItem Header="_Open…" InputGesture="Ctrl+O" Command="{Binding OpenFilesCommand}" />
+        <MenuItem x:Name="OpenRecentMenu" Header="Open _Recent" />
+        <Separator />
+        <MenuItem Header="_Save" InputGesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+        <MenuItem Header="Reopen with _Encoding…" Command="{Binding ReopenWithEncodingCommand}" />
+        <Separator />
+        <MenuItem Header="_Close Tab" InputGesture="Ctrl+W"
+                  Command="{Binding CloseTabCommand}" CommandParameter="{Binding ActiveTab}" />
+        <MenuItem x:Name="ExitItem" Header="E_xit" />
+      </MenuItem>
+      <MenuItem Header="_Edit">
+        <MenuItem x:Name="UndoItem" Header="_Undo" InputGesture="Ctrl+Z" />
+        <MenuItem x:Name="RedoItem" Header="_Redo" InputGesture="Ctrl+Y" />
+        <Separator />
+        <MenuItem x:Name="CutItem" Header="Cu_t" InputGesture="Ctrl+X" />
+        <MenuItem x:Name="CopyItem" Header="_Copy" InputGesture="Ctrl+C" />
+        <MenuItem x:Name="PasteItem" Header="_Paste" InputGesture="Ctrl+V" />
+        <MenuItem x:Name="SelectAllItem" Header="Select _All" InputGesture="Ctrl+A" />
+        <Separator />
+        <MenuItem x:Name="FindItem" Header="_Find" InputGesture="Ctrl+F" />
+        <MenuItem x:Name="ReplaceItem" Header="R_eplace" InputGesture="Ctrl+H" />
+        <Separator />
+        <MenuItem x:Name="CopyRenderedItem" Header="Copy Rendered _Text" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="_Edit" InputGesture="Ctrl+1" ToggleType="Radio" GroupName="ViewMode"
+                  IsChecked="{Binding ActiveTab.ViewMode, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ViewMode.Edit}, FallbackValue=False}" />
+        <MenuItem Header="_Split" InputGesture="Ctrl+2" ToggleType="Radio" GroupName="ViewMode"
+                  IsChecked="{Binding ActiveTab.ViewMode, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ViewMode.Split}, FallbackValue=False}" />
+        <MenuItem Header="_Preview" InputGesture="Ctrl+3" ToggleType="Radio" GroupName="ViewMode"
+                  IsChecked="{Binding ActiveTab.ViewMode, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ViewMode.Preview}, FallbackValue=False}" />
+        <MenuItem Header="_Cycle View Mode" InputGesture="Ctrl+E" Command="{Binding CycleViewModeCommand}" />
+        <Separator />
+        <MenuItem Header="Scroll S_ync">
+          <MenuItem x:Name="ScrollSyncOffItem" Header="_Off" ToggleType="Radio" GroupName="ScrollSync"
+                    IsChecked="{Binding ScrollSync, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ScrollSyncMode.Off}}" />
+          <MenuItem x:Name="ScrollSyncEditorItem" Header="_Editor → Preview" ToggleType="Radio" GroupName="ScrollSync"
+                    IsChecked="{Binding ScrollSync, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ScrollSyncMode.EditorToPreview}}" />
+          <MenuItem x:Name="ScrollSyncBothItem" Header="_Both directions" ToggleType="Radio" GroupName="ScrollSync"
+                    IsChecked="{Binding ScrollSync, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ScrollSyncMode.Both}}" />
+        </MenuItem>
+        <MenuItem x:Name="WordWrapItem" Header="_Word Wrap" ToggleType="CheckBox" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
+        <MenuItem Header="_Theme">
+          <MenuItem x:Name="ThemeSystemItem" Header="_System" ToggleType="Radio" GroupName="Theme"
+                    IsChecked="{Binding Theme, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ThemePreference.System}}" />
+          <MenuItem x:Name="ThemeLightItem" Header="_Light" ToggleType="Radio" GroupName="Theme"
+                    IsChecked="{Binding Theme, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ThemePreference.Light}}" />
+          <MenuItem x:Name="ThemeDarkItem" Header="_Dark" ToggleType="Radio" GroupName="Theme"
+                    IsChecked="{Binding Theme, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ThemePreference.Dark}}" />
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="Zoom _In" InputGesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+        <MenuItem Header="Zoom _Out" InputGesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+        <MenuItem Header="_Reset Zoom" InputGesture="Ctrl+D0" Command="{Binding ZoomResetCommand}" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem x:Name="AboutItem" Header="_About MDpad" />
+      </MenuItem>
     </Menu>
+
     <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Padding="8,4" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <TextBlock Text="Ready" />
+      <TextBlock x:Name="StatusText" Text="{Binding StatusText}" />
     </Border>
-    <Grid />
+
+    <DockPanel DockPanel.Dock="Top">
+      <Button x:Name="NewTabButton" DockPanel.Dock="Right" Content="+" Margin="4,2"
+              ToolTip.Tip="New Tab (Ctrl+N)" Command="{Binding NewTabCommand}" />
+      <TabStrip x:Name="TabStrip" ItemsSource="{Binding Tabs}">
+        <TabStrip.ItemTemplate>
+          <DataTemplate x:DataType="vm:DocumentViewModel">
+            <DockPanel Classes="tab-header" ToolTip.Tip="{Binding FilePath}">
+              <DockPanel.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Name="Close" Header="Close" Click="OnTabCloseClick" />
+                  <MenuItem Name="CloseOthers" Header="Close Others" Click="OnTabCloseOthersClick" />
+                  <MenuItem Name="CloseAll" Header="Close All" Click="OnTabCloseAllClick" />
+                  <Separator />
+                  <MenuItem Name="CopyPath" Header="Copy Path" Click="OnTabCopyPathClick"
+                            IsEnabled="{Binding FilePath, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <MenuItem Name="Reveal" Header="Reveal in File Manager" Click="OnTabRevealClick"
+                            IsEnabled="{Binding FilePath, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </ContextMenu>
+              </DockPanel.ContextMenu>
+              <Button Classes="tab-close" DockPanel.Dock="Right" Content="×" ToolTip.Tip="Close (Ctrl+W)"
+                      Click="OnTabCloseClick" />
+              <TextBlock Classes="tab-title" Text="{Binding HeaderText}" />
+            </DockPanel>
+          </DataTemplate>
+        </TabStrip.ItemTemplate>
+      </TabStrip>
+    </DockPanel>
+
+    <Border DockPanel.Dock="Top" Padding="8,4" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <StackPanel Classes="view-modes" Orientation="Horizontal" IsEnabled="{Binding !IsEmpty}">
+          <RadioButton x:Name="EditModeButton" Content="Edit" GroupName="ToolbarViewMode"
+                       Theme="{StaticResource {x:Type ToggleButton}}" ToolTip.Tip="Edit (Ctrl+1)"
+                       IsChecked="{Binding ActiveTab.ViewMode, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ViewMode.Edit}, FallbackValue=False}" />
+          <RadioButton x:Name="SplitModeButton" Content="Split" GroupName="ToolbarViewMode"
+                       Theme="{StaticResource {x:Type ToggleButton}}" ToolTip.Tip="Split (Ctrl+2)"
+                       IsChecked="{Binding ActiveTab.ViewMode, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ViewMode.Split}, FallbackValue=False}" />
+          <RadioButton x:Name="PreviewModeButton" Content="Preview" GroupName="ToolbarViewMode"
+                       Theme="{StaticResource {x:Type ToggleButton}}" ToolTip.Tip="Preview (Ctrl+3)"
+                       IsChecked="{Binding ActiveTab.ViewMode, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ViewMode.Preview}, FallbackValue=False}" />
+        </StackPanel>
+        <ToggleButton x:Name="ScrollSyncToggle" Content="Scroll Sync" IsChecked="{Binding IsScrollSyncOn}"
+                      ToolTip.Tip="Scroll the preview with the editor in Split mode (View → Scroll Sync)" />
+      </StackPanel>
+    </Border>
+
+    <Grid>
+      <!-- One live DocumentView per tab (code-behind); only the active one is visible. -->
+      <Panel x:Name="DocumentHost" />
+      <TextBlock x:Name="EmptyHint" Text="Open a file or drop it here" IsVisible="{Binding IsEmpty}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" FontSize="16" />
+    </Grid>
   </DockPanel>
 </Window>

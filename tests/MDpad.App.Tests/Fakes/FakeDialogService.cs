@@ -21,6 +21,10 @@ public sealed class FakeDialogService : IDialogService
 
     public Queue<TextEncodingKind?> Encodings { get; } = new();
 
+    /// <summary>When set, the next Save / Don't Save / Cancel question waits for this answer (then it is cleared),
+    /// to keep a confirmation in progress.</summary>
+    public TaskCompletionSource<SaveChoice>? PendingSaveChoice { get; set; }
+
     public List<string> Calls { get; } = [];
 
     public List<string> Errors { get; } = [];
@@ -32,6 +36,12 @@ public sealed class FakeDialogService : IDialogService
     public Task<SaveChoice> AskSaveChangesAsync(string documentName)
     {
         Record($"AskSaveChanges:{documentName}");
+        if (PendingSaveChoice is { } pending)
+        {
+            PendingSaveChoice = null;
+            return pending.Task;
+        }
+
         return Task.FromResult(Next(SaveChoices, nameof(SaveChoices)));
     }
 

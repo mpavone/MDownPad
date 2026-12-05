@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MDpad.Core.Settings;
+using MDpad.Core.Text;
 
 namespace MDpad.App.ViewModels;
 
@@ -50,6 +51,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 }
 
                 OnPropertyChanged(nameof(Title));
+                OnPropertyChanged(nameof(StatusText));
             }
         }
     }
@@ -58,7 +60,58 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ? AppName
         : $"{AppName} — {ActiveTab.DisplayName}{(ActiveTab.IsDirty ? " *" : "")}";
 
+    /// <summary>The status bar: caret position, encoding and line endings of the active tab; empty without one.</summary>
+    public string StatusText => ActiveTab is { } tab
+        ? $"Ln {tab.CaretLine}, Col {tab.CaretColumn}   {tab.Encoding.DisplayName}   {LineEndingName(tab.LineEnding)}"
+        : string.Empty;
+
     public bool IsEmpty => Tabs.Count == 0;
+
+    /// <summary>The workspace this window belongs to.</summary>
+    internal Workspace Workspace => _workspace;
+
+    // ---- Settings shared by all windows; changing one applies it everywhere at once. ----
+
+    public bool WordWrap
+    {
+        get => _workspace.Settings.WordWrap;
+        set => ChangeSetting(_workspace.Settings.WordWrap != value, () => _workspace.Settings.WordWrap = value);
+    }
+
+    public ThemePreference Theme
+    {
+        get => _workspace.Settings.Theme;
+        set => ChangeSetting(_workspace.Settings.Theme != value, () => _workspace.Settings.Theme = value);
+    }
+
+    public ScrollSyncMode ScrollSync
+    {
+        get => _workspace.Settings.ScrollSync;
+        set => ChangeSetting(_workspace.Settings.ScrollSync != value, () =>
+        {
+            _workspace.Settings.ScrollSync = value;
+            if (value != ScrollSyncMode.Off)
+            {
+                _workspace.LastScrollSyncOnMode = value;
+            }
+        });
+    }
+
+    /// <summary>The toolbar toggle: off, or back to the last mode that was on.</summary>
+    public bool IsScrollSyncOn
+    {
+        get => ScrollSync != ScrollSyncMode.Off;
+        set => ScrollSync = value ? _workspace.LastScrollSyncOnMode : ScrollSyncMode.Off;
+    }
+
+    [RelayCommand]
+    public void ZoomIn() => SetZoom(_workspace.Settings.Zoom + AppSettings.ZoomStep);
+
+    [RelayCommand]
+    public void ZoomOut() => SetZoom(_workspace.Settings.Zoom - AppSettings.ZoomStep);
+
+    [RelayCommand]
+    public void ZoomReset() => SetZoom(1.0);
 
     [RelayCommand]
     public void NewTab() => AddAndActivate(DocumentViewModel.CreateNew(_workspace.Services));
@@ -181,6 +234,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public Task SaveAsAsync() => ActiveTab?.SaveAsAsync() ?? Task.CompletedTask;
 
+    [RelayCommand]
+    public Task ReopenWithEncodingAsync() => ActiveTab?.ReopenWithEncodingAsync() ?? Task.CompletedTask;
+
     /// <summary>
     /// Asks about unsaved changes in this window's tabs. When the window may close, its tabs are closed and
     /// it is removed from the workspace; otherwise nothing changes.
@@ -220,12 +276,52 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>Called by the workspace after a shared setting changed (possibly from another window).</summary>
+    internal void OnSettingsChanged()
+    {
+        OnPropertyChanged(nameof(WordWrap));
+        OnPropertyChanged(nameof(Theme));
+        OnPropertyChanged(nameof(ScrollSync));
+        OnPropertyChanged(nameof(IsScrollSyncOn));
+    }
+
+    private void ChangeSetting(bool changed, Action apply)
+    {
+        if (changed)
+        {
+            apply();
+            _workspace.NotifySettingsChanged();
+        }
+    }
+
+    private void SetZoom(double zoom)
+    {
+        // Rounded so repeated steps land on exact tenths.
+        zoom = Math.Round(Math.Clamp(zoom, AppSettings.MinZoom, AppSettings.MaxZoom), 2);
+        ChangeSetting(zoom != _workspace.Settings.Zoom, () => _workspace.Settings.Zoom = zoom);
+    }
+
+    private static string LineEndingName(LineEndingStyle style) => style switch
+    {
+        LineEndingStyle.CrLf => "CRLF",
+        LineEndingStyle.Mixed => "Mixed",
+        LineEndingStyle.Lf => "LF",
+        // No line break yet: new lines get the platform's style.
+        _ => OperatingSystem.IsWindows() ? "CRLF" : "LF",
+    };
+
     private void OnActiveTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(DocumentViewModel.DisplayName) or nameof(DocumentViewModel.IsDirty)
             or null or "")
         {
             OnPropertyChanged(nameof(Title));
+        }
+
+        if (e.PropertyName is nameof(DocumentViewModel.CaretLine) or nameof(DocumentViewModel.CaretColumn)
+            or nameof(DocumentViewModel.Encoding) or nameof(DocumentViewModel.LineEnding) or null or "")
+        {
+            OnPropertyChanged(nameof(StatusText));
         }
     }
 

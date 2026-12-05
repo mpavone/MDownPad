@@ -231,7 +231,36 @@ public partial class DocumentView : UserControl
         }
     }
 
-    private void OpenFind(bool replace)
+    /// <summary>Re-applies <see cref="Settings"/> after one of them changed (word wrap, zoom, scroll sync).</summary>
+    internal void ApplySettings()
+    {
+        EditorSetup.Configure(Editor, _settings);
+        _scrollSync?.RequestSync();
+    }
+
+    /// <summary>Moves the keyboard focus into the document: the editor when it is shown, else the preview.</summary>
+    internal void FocusContent()
+    {
+        if (!(Editor.IsEffectivelyVisible && Editor.TextArea.Focus()))
+        {
+            Preview.Focus();
+        }
+    }
+
+    /// <summary>Closes the find bar; false when it was not open.</summary>
+    internal bool CloseFindBar()
+    {
+        if (!FindBar.IsVisible)
+        {
+            return false;
+        }
+
+        CloseFind();
+        return true;
+    }
+
+    /// <summary>Opens the find bar (with the replace row when <paramref name="replace"/>), as Ctrl+F / Ctrl+H do.</summary>
+    internal void OpenFind(bool replace)
     {
         if (_vm is null || _find is null)
         {
