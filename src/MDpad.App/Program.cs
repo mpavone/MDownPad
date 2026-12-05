@@ -61,7 +61,12 @@ internal static class Program
             // Linux: software rendering instead of GLX. Loading the Mesa GL drivers (libLLVM, libgallium) pushed idle
             // memory to ~195 MB; software rendering measured 127 MB, within the spec's 150 MB target (§5.11).
             // X11PlatformOptions only affect the X11 backend, so Windows rendering is unchanged.
-            .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software] })
+            // WmClass must match the StartupWMClass of the association's desktop file, so the dock shows MDpad's icon.
+            .With(new X11PlatformOptions
+            {
+                RenderingMode = [X11RenderingMode.Software],
+                WmClass = MDpad.Core.Association.DesktopEntry.WindowClass,
+            })
             .WithInterFont()
             .LogToTrace();
 

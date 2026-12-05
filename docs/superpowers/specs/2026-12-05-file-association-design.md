@@ -119,6 +119,7 @@ Any copy of MDpad can read this record, and use it to repair or disable. The rec
    - `MimeType=text/markdown;text/x-markdown;`
    - `Categories=Utility;TextEditor;`
    - `Terminal=false`
+   - `StartupWMClass=mdpad` (matches the windows' X11 class, so docks show MDpad's icon)
 5. **Set the default:** run `xdg-mime default io.github.mdpad.MDpad.desktop text/markdown text/x-markdown`. Then run `update-desktop-database $XDG_DATA_HOME/applications` if it is available. Helpers are started by absolute path with `ArgumentList` (same hardening as Reveal).
 6. **Desktop-specific lists:** if a desktop-specific list has its own entry for these types, it takes precedence over `mimeapps.list`. Update MDpad's entry there too, so the change is not silently overridden.
 7. **Without `xdg-mime`:** edit `[Default Applications]` in `$XDG_CONFIG_HOME/mimeapps.list` directly, preserving the rest of the file.

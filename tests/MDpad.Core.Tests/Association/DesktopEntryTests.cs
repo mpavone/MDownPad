@@ -63,6 +63,7 @@ public sealed class DesktopEntryTests
                 "MimeType=text/markdown;text/x-markdown;",
                 "Categories=Utility;TextEditor;",
                 "Terminal=false",
+                "StartupWMClass=mdpad",
             ],
             lines);
     }

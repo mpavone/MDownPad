@@ -41,6 +41,10 @@ public static class DesktopEntry
         return builder.Append('"').ToString();
     }
 
+    /// <summary>The X11 WM_CLASS of MDpad's windows (set in Program.cs); docks such as GNOME's match it to this
+    /// desktop file through <c>StartupWMClass</c> to show MDpad's icon, since they no longer use window icons.</summary>
+    public const string WindowClass = "mdpad";
+
     /// <summary>The full desktop file text for <paramref name="exePath"/>, with <c>\n</c> line endings.</summary>
     public static string Build(string exePath) =>
         "[Desktop Entry]\n" +
@@ -50,7 +54,8 @@ public static class DesktopEntry
         $"Icon={IconName}\n" +
         "MimeType=text/markdown;text/x-markdown;\n" +
         "Categories=Utility;TextEditor;\n" +
-        "Terminal=false\n";
+        "Terminal=false\n" +
+        $"StartupWMClass={WindowClass}\n";
 
     /// <summary>Unquotes the first token of the first <c>Exec=</c> line; null when absent or malformed.</summary>
     public static string? ReadExecPath(string desktopFileText)
