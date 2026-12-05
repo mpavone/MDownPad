@@ -35,9 +35,9 @@ Double-click the `.exe`. The executable is not signed, so the first time Windows
 ### Linux
 
 ```sh
-tar -xzf mdpad-0.1.0-linux-x64.tar.gz
-chmod +x mdpad-0.1.0-linux-x64     # only needed if the executable bit was lost
-./mdpad-0.1.0-linux-x64 README.md
+tar -xzf mdpad-0.2.0-linux-x64.tar.gz
+chmod +x mdpad-0.2.0-linux-x64     # only needed if the executable bit was lost
+./mdpad-0.2.0-linux-x64 README.md
 ```
 
 MDpad needs an X11 desktop (or Wayland with XWayland) and fontconfig, which every desktop distribution ships.
@@ -75,7 +75,7 @@ mdpad -mode gui notes.md           # always open the window
 
 ## Portable mode and settings
 
-Settings (theme, zoom, scroll sync, word wrap, recent files, window size and layout) are stored in JSON:
+Settings (theme, zoom, scroll sync, word wrap, remote-image loading, recent files, window size and layout) are stored in JSON:
 
 | Mode | Location |
 | --- | --- |
@@ -113,6 +113,8 @@ If MDpad crashes, it offers to save unsaved documents and writes a `crash-*.log`
 | `Ctrl+A` | Select all in the editor; in the preview, copies the whole rendered document as plain text |
 | `Ctrl++` (or `Ctrl+=`) / `Ctrl+-` | Zoom in / out (editor and preview) |
 | `Ctrl+0` | Reset zoom |
+| `Ctrl+Shift+E` | Export as HTML |
+| `Ctrl+Shift+B` | Open the preview in the browser |
 
 Edit → Copy Rendered Text copies the whole rendered document as plain text. Text in the preview can be selected
 and copied within a single block (paragraph, heading, list item, table cell, code block).
@@ -178,15 +180,51 @@ Headings, paragraphs and line breaks, emphasis (including strikethrough, sub/sup
 text), inline code, links (web and mail links open in the browser/mail client, links to other `.md` files open in
 MDpad, `#anchor` links scroll to the heading), bullet/ordered/nested lists, task lists (display only), block quotes,
 fenced and indented code blocks (with a language label), pipe tables with column alignment, thematic breaks, local
-images (PNG, JPEG, GIF, BMP, WebP), footnotes, definition lists and YAML front matter.
+images (PNG, JPEG, GIF, BMP, WebP), remote images (on request, see below), footnotes, definition lists, YAML front
+matter, math (`$...$` inline, `$$...$$` display) and syntax highlighting in code blocks.
 
-Not rendered in this version:
+Not rendered in the preview window:
 
-- **Mermaid diagrams** are shown as code with the caption "Mermaid diagram — open in browser to view". A later
-  version adds HTML export and "Open preview in browser", where diagrams are rendered.
+- **Mermaid diagrams** are shown as code with the caption "Mermaid diagram — open in browser to view". They are
+  rendered in the exported HTML and in View → Open Preview in Browser (see "Export as HTML").
 - **HTML** (blocks and inline) is shown as literal source text; there is no HTML engine.
-- **Remote images** are shown as a placeholder with the alt text and the URL.
-- Math, SVG images and syntax highlighting inside preview code blocks are not supported yet.
+- SVG images are not supported.
+
+### Remote images
+
+MDpad never downloads an image without your consent. A document with `https://` images shows placeholders and a bar
+with a **Load images** button for that tab. To always load them, turn on View → **Load Remote Images
+Automatically** (setting `LoadRemoteImages`, off by default).
+
+- Downloaded images are cached on disk in the user cache directory (`<cache dir>/images`, the same directory as
+  the crash logs) for 7 days, up to 200 MiB. The cache is read only for tabs that allow remote images.
+- Limits: 20 MiB per image, 15 seconds, at most 5 redirects (http and https only).
+- When an image cannot be shown, the placeholder says why (for example "not an image", "too large", "timed out").
+
+### Syntax highlighting
+
+Fenced code blocks in the preview are coloured by the language in the info string (`cs`, `csharp`, `js`, `ts`, `py`,
+`sh`, `bash`, `yaml`, `json`, `xml`, `html`, `css`, `sql`, `powershell`, `diff`, `c`, `cpp`, `java`, `php`, `vb` and
+their usual aliases). Shell and YAML use definitions written for MDpad; the rest come from AvaloniaEdit. Unknown
+languages stay plain. TeX/LaTeX blocks are not coloured: AvaloniaEdit's TeX definition is invalid and cannot be
+loaded. Blocks over 2,000 lines or 100,000 characters stay plain.
+
+### Math
+
+`$...$` and `$$...$$` are drawn with CSharpMath (a pre-release library). LaTeX that cannot be parsed is shown as
+source with the error in a tooltip. Dollar amounts such as `costs $5 and $10` stay text. Copy Rendered Text and
+console mode (`-mode cmd`) keep the LaTeX source.
+
+### Export as HTML
+
+- **File → Export as HTML...** (`Ctrl+Shift+E`) writes a standalone `.html` file; **View → Open Preview in
+  Browser** (`Ctrl+Shift+B`) writes it to a temporary file and opens it in your browser.
+- The file works offline: styles are inline, local images are embedded (up to 20 MiB each, 100 MiB in total), and
+  KaTeX (math) and Mermaid (diagrams) are inlined only when the document uses them. It follows the browser's
+  light/dark preference.
+- Raw HTML in the document is escaped, and a Content-Security-Policy blocks everything except inline content and
+  data URIs. Remote images are included as links only if they are allowed for the tab.
+- YAML front matter is not exported.
 
 `tests/samples/` contains one sample document per element plus `all-elements.md`.
 
@@ -204,7 +242,7 @@ dotnet run --project src/MDpad.App -- tests/samples/all-elements.md
 Release executables for all four platforms:
 
 ```sh
-bash build/publish.sh 0.1.0         # or: pwsh build/publish.ps1 -Version 0.1.0
+bash build/publish.sh 0.2.0         # or: pwsh build/publish.ps1 -Version 0.2.0
 ```
 
 This publishes self-contained, trimmed single-file executables to `artifacts/<rid>/mdpad-<version>-<rid>[.exe]`
@@ -228,7 +266,13 @@ MDpad's executable bundles the .NET runtime and these packages:
 | --- | --- |
 | [.NET runtime](https://github.com/dotnet/runtime) | MIT |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) (Avalonia, Desktop, Themes.Fluent, Skia, HarfBuzz, X11, Win32, FreeDesktop) | MIT |
-| [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) | MIT |
+| [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) (also its C#, Python and other highlighting definitions) | MIT |
+| [CSharpMath](https://github.com/verybadcat/CSharpMath) (CSharpMath, CSharpMath.Rendering, CSharpMath.Avalonia 1.0.0-pre.2) | MIT |
+| Fonts embedded in CSharpMath.Rendering: Latin Modern Math | GUST Font License |
+| Fonts embedded in CSharpMath.Rendering: AMS Capital Blackboard Bold, Cyrillic Modern (NMR10; both derived from AMS Computer Modern fonts) | SIL Open Font License 1.1 |
+| [Mermaid](https://github.com/mermaid-js/mermaid) 12.4.1 (HTML export only; bundled dependencies keep their notices inside the library) | MIT |
+| [KaTeX](https://github.com/KaTeX/KaTeX) 0.19.1 (HTML export only) | MIT |
+| KaTeX fonts (inlined in the HTML export; derived from the AMS Computer Modern and related fonts) | SIL Open Font License 1.1 (upstream; see note below) |
 | [Markdig](https://github.com/xoofx/markdig) | BSD-2-Clause |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | MIT |
 | [SkiaSharp](https://github.com/mono/SkiaSharp) (native Skia: BSD-3-Clause) | MIT |
@@ -237,5 +281,9 @@ MDpad's executable bundles the .NET runtime and these packages:
 | [MicroCom.Runtime](https://github.com/kekekeks/MicroCom) | MIT |
 | ANGLE (Avalonia.Angle.Windows.Natives, Windows only) | BSD-3-Clause |
 | [Inter](https://github.com/rsms/inter) font (Avalonia.Fonts.Inter; package MIT) | SIL Open Font License 1.1 |
+
+The full texts of the Mermaid and KaTeX licences are in `src/MDpad.Core/Export/Vendor/LICENSES.txt`; that file
+contains the MIT texts only. The GUST Font License text is at <http://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt>.
+The KaTeX font licence is stated here from upstream documentation, not from a file in this repository.
 
 The MDpad icon is original artwork generated by `build/make-icons.py`.

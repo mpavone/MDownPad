@@ -14,10 +14,10 @@ public static class AppInfo
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (string.IsNullOrEmpty(info))
         {
-            return "0.1.0";
+            return "0.2.0";
         }
 
-        // Strip SourceLink build metadata (e.g. "0.1.0+abcdef").
+        // Strip SourceLink build metadata (e.g. "0.2.0+abcdef").
         var plus = info.IndexOf('+');
         return plus >= 0 ? info[..plus] : info;
     }

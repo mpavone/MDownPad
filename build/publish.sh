@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Publishes MDpad as a self-contained, trimmed single-file executable for every v1 runtime identifier.
 #
-# Usage: bash build/publish.sh [version]      (default version: 0.1.0)
+# Usage: bash build/publish.sh [version]      (default version: 0.2.0)
 # Output: artifacts/<rid>/mdpad-<version>-<rid>[.exe]; Linux builds also artifacts/mdpad-<version>-<rid>.tar.gz.
 # Fails if a publish fails (trim warnings are errors) or if an executable is larger than 60 MB.
 set -euo pipefail
 
-version="${1:-0.1.0}"
+version="${1:-0.2.0}"
 rids=(win-x64 win-arm64 linux-x64 linux-arm64)
 max_bytes=$((60 * 1024 * 1024))
 

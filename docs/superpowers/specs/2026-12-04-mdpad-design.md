@@ -165,14 +165,14 @@ Supported in **v1**:
 | Links | Clickable; `http(s)`/`mailto` open in the system browser/mail client; relative links to other `.md` files open in MDpad; `#anchor` links scroll to the heading |
 | Bullet / ordered / nested lists, task lists | Indented blocks; task checkboxes are display-only in v1 |
 | Block quotes | Left bar + muted background |
-| Fenced / indented code | Monospace block, muted background, horizontal scroll; language label. No syntax highlighting in v1 |
+| Fenced / indented code | Monospace block, muted background, horizontal scroll; language label. Syntax highlighting since v2 (see the [v2 spec](2026-12-05-mdpad-v2-design.md) §4) |
 | Tables (pipe tables) | Grid with header styling and column alignment |
 | Thematic break | Horizontal rule |
 | Images (local) | Path resolved relative to the document; PNG, JPEG, GIF (first frame), BMP, WebP if supported by Skia; SVG out of scope for v1 |
-| Images (remote) | Placeholder with alt text and URL in v1 (fetched in v2) |
+| Images (remote) | Placeholder with alt text and URL in v1; since v2 fetched on request, with a cache (see the [v2 spec](2026-12-05-mdpad-v2-design.md)) |
 | HTML blocks / inline HTML | Shown as literal source text (no HTML engine) |
 | Footnotes | Rendered at the end of the document with back-links |
-| Mermaid (` ```mermaid `) | Rendered as a code block with a "Mermaid diagram — open in browser to view" caption |
+| Mermaid (` ```mermaid `) | Rendered as a code block with a "Mermaid diagram — open in browser to view" caption; rendered in the HTML export (see the [v2 spec](2026-12-05-mdpad-v2-design.md)) |
 
 Behavior:
 
@@ -216,7 +216,7 @@ Note on the HTML export: Mermaid and KaTeX are referenced from a public CDN by d
 | Version | Scope |
 |---|---|
 | **v1** | Everything in §5.3–§5.8: multiple documents in tabs, three view modes per tab, editor with find/replace, native preview of standard Markdown + local images, settings, recent files, themes, zoom, publish scripts for all RIDs. |
-| **v2** | Remote images (HTTP(S) fetch, on-disk cache in the user cache dir, size/time limits, placeholder on failure); math (`$…$`, `$$…$$`) via Markdig math extension + CSharpMath.Avalonia; HTML export (standalone file with embedded CSS, Mermaid and KaTeX) and "Open preview in browser"; syntax highlighting in preview code blocks. |
+| **v2** (done, released as 0.2.0; details in [the v2 spec](2026-12-05-mdpad-v2-design.md)) | Remote images (HTTP(S) fetch, on-disk cache in the user cache dir, size/time limits, placeholder on failure); math (`$…$`, `$$…$$`) via Markdig math extension + CSharpMath.Avalonia; HTML export (standalone file with embedded CSS, Mermaid and KaTeX) and "Open preview in browser"; syntax highlighting in preview code blocks. |
 | **v3** | PDF export via PDFsharp/MigraDoc (Markdown AST → MigraDoc document; Mermaid blocks exported as code; math rendered to images via CSharpMath). |
 
 Only v1 is in scope for the first implementation plan. v1 must not paint v2/v3 into a corner: the Markdown pipeline (Markdig configuration) lives in `MDpad.Core` so HTML and PDF export reuse it.
