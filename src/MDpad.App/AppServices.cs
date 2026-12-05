@@ -63,9 +63,10 @@ public sealed class AppServices
     /// <summary>Drives the File-menu association toggle.</summary>
     public FileAssociationController AssociationController { get; }
 
-    private static byte[] LoadIconPng()
+    /// <summary>The 256 px app icon (PNG bytes) installed with the Linux association.</summary>
+    internal static byte[] LoadIconPng()
     {
-        using var stream = AssetLoader.Open(new Uri("avares://MDpad.App/Assets/mdpad.png"));
+        using var stream = AssetLoader.Open(new Uri("avares://mdpad/Assets/mdpad.png"));
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return buffer.ToArray();

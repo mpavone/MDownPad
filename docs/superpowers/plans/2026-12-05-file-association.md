@@ -404,7 +404,7 @@ public sealed class WindowsFileAssociation(string exePath, IUserRegistry registr
 - Create: `src/MDpad.App/Services/FileAssociationController.cs`, `src/MDpad.App/Views/Dialogs/StopAssociationDialog.axaml(.cs)`, following the pattern of `SaveAsUtf8Dialog`.
 - Modify:
   - `IDialogService.cs`, `DialogService.cs`, `tests/MDpad.App.Tests/Fakes/FakeDialogService.cs`: add `Task<bool> AskStopAssociationAsync()` and `void ShowInfo(string message)`.
-  - `AppServices.cs`: add `IFileAssociation FileAssociation`, an optional constructor parameter whose default is `FileAssociation.ForCurrentProcess(LoadIconPng)`. `LoadIconPng` reads `avares://MDpad.App/Assets/mdpad.png` via `AssetLoader`, lazily. Also add `FileAssociationController AssociationController`.
+  - `AppServices.cs`: add `IFileAssociation FileAssociation`, an optional constructor parameter whose default is `FileAssociation.ForCurrentProcess(LoadIconPng)`. `LoadIconPng` reads `avares://mdpad/Assets/mdpad.png` via `AssetLoader`, lazily. Also add `FileAssociationController AssociationController`.
   - `MainWindow.axaml`: before `ExitItem`, add `<Separator />` and `<MenuItem x:Name="FileAssociationItem" Header="Open .md _Files with MDpad" ToggleType="CheckBox" />`.
   - `MainWindow.Menu.cs`: wire it up.
   - `App.axaml.cs`: after the first window is shown, fire-and-forget `Task.Run(services.FileAssociation.Repair)`, guarded with try/catch and a `Trace` warning.
