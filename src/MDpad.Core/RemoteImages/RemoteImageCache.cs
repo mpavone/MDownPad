@@ -66,7 +66,8 @@ public sealed class RemoteImageCache(
 
     private async Task<string> LoadAsync(string url)
     {
-        await Task.Yield();
+        // Off the caller's context: the disk lookup below is synchronous I/O under the disk lock.
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         var (bin, json) = PathsFor(url);
         if (TryHit(url, bin, json))
         {

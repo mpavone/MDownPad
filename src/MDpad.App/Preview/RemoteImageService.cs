@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Threading;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -24,7 +25,11 @@ public enum RemoteImageState
 /// <remarks>Not thread-safe: used on the UI thread only.</remarks>
 public sealed class RemoteImageService(RemoteImageCache cache)
 {
-    private readonly Dictionary<string, (RemoteImageState State, string? Detail)> _states = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (RemoteImageState State, string? Detail, long Version)> _states =
+        new(StringComparer.Ordinal);
+
+    /// <summary>Bumped at every finished download or failure, so each outcome gets its own <see cref="KeyToken"/>.</summary>
+    private long _version;
 
     /// <summary>Raised on the UI thread with the URL whose download ended (ready or failed).</summary>
     public event Action<string>? Changed;
@@ -56,19 +61,39 @@ public sealed class RemoteImageService(RemoteImageCache cache)
             return;
         }
 
-        _states[url] = (RemoteImageState.Loading, null);
+        _states[url] = (RemoteImageState.Loading, null, 0);
         _ = DownloadAsync(url);
     }
 
     /// <summary>
-    /// The downloaded file could not be decoded as an image: the URL fails with "not an image" and its cache entry
-    /// is dropped.
+    /// The downloaded file could not be decoded: the URL fails with <paramref name="reason"/> ("not an image",
+    /// "unsupported format", "too large") and its cache entry is dropped (off the UI thread: it takes the cache's
+    /// disk lock).
     /// </summary>
-    public void MarkUndecodable(string url)
+    public void MarkUndecodable(string url, string reason = "not an image")
     {
-        cache.Invalidate(url);
-        Set(url, RemoteImageState.Failed, "not an image");
+        _ = Task.Run(() => cache.Invalidate(url));
+        Set(url, RemoteImageState.Failed, reason);
     }
+
+    /// <summary>
+    /// The downloaded file of a ready URL is gone from the disk cache (evicted, or removed by a cache cleaner): it is
+    /// downloaded again. Its new outcome gets a new <see cref="KeyToken"/>, so blocks rendered meanwhile rebuild.
+    /// </summary>
+    public void Refetch(string url)
+    {
+        _states.Remove(url);
+        Request(url);
+    }
+
+    /// <summary>
+    /// What a block key records about <paramref name="url"/>: "loading" while it is not finished (not requested counts
+    /// as loading: rendering requests it at once), else the outcome and its version.
+    /// </summary>
+    internal string KeyToken(string url) =>
+        _states.TryGetValue(url, out var entry) && entry.State is RemoteImageState.Ready or RemoteImageState.Failed
+            ? (entry.State == RemoteImageState.Ready ? "ready" : "failed") + entry.Version.ToString(CultureInfo.InvariantCulture)
+            : "loading";
 
     /// <summary>
     /// Forgets the failures among <paramref name="urls"/>, so they are requested again (spec: a failed URL is retried
@@ -103,7 +128,8 @@ public sealed class RemoteImageService(RemoteImageCache cache)
         string detail;
         try
         {
-            detail = await cache.GetFileAsync(url, CancellationToken.None).ConfigureAwait(false);
+            // On the thread pool: a cache hit reads the disk and takes the cache's disk lock synchronously.
+            detail = await Task.Run(() => cache.GetFileAsync(url, CancellationToken.None)).ConfigureAwait(false);
             state = RemoteImageState.Ready;
         }
         catch (RemoteImageException e)
@@ -126,7 +152,7 @@ public sealed class RemoteImageService(RemoteImageCache cache)
 
     private void Set(string url, RemoteImageState state, string? detail)
     {
-        _states[url] = (state, detail);
+        _states[url] = (state, detail, ++_version);
         Changed?.Invoke(url);
     }
 }

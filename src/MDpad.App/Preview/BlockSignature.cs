@@ -31,25 +31,13 @@ internal static class BlockSignature
             Append(builder, item);
             if (remote is not null && item is LinkInline { IsImage: true, Url: { } url } && LinkResolver.IsRemote(url))
             {
-                builder.Append("R:").Append(url).Append(':').Append(StateToken(remote, url)).Append(Separator);
+                builder.Append("R:").Append(url).Append(':').Append(remote.KeyToken(url)).Append(Separator);
             }
 
             return false;
         });
         return builder.ToString();
     }
-
-    /// <summary>
-    /// Not requested counts as loading: rendering requests it at once, and keying the two apart would rebuild the
-    /// block a second time for nothing.
-    /// </summary>
-    private static string StateToken(RemoteImageService remote, string url) =>
-        remote.GetState(url, out _) switch
-        {
-            RemoteImageState.Ready => "ready",
-            RemoteImageState.Failed => "failed",
-            _ => "loading",
-        };
 
     /// <summary>
     /// Visits <paramref name="block"/>, its descendant blocks and their inlines in document order, stopping as soon

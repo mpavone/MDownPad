@@ -50,7 +50,34 @@ public sealed class RemoteImageTests : IDisposable
             window.Close();
         }
 
-        Directory.Delete(_dir, recursive: true);
+        // Downloads run on the thread pool and write into _dir: let them end before deleting it.
+        var watch = Stopwatch.StartNew();
+        while ((_service.GetState(UrlA, out _) == RemoteImageState.Loading
+                || _service.GetState(UrlB, out _) == RemoteImageState.Loading)
+               && watch.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+
+        DeleteDirectory(_dir);
+    }
+
+    /// <summary>Deletes <paramref name="path"/>, retrying while a background cache write or invalidation ends.</summary>
+    internal static void DeleteDirectory(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                Thread.Sleep(50);
+            }
+        }
     }
 
     [AvaloniaFact]
@@ -185,6 +212,73 @@ public sealed class RemoteImageTests : IDisposable
         _service.Request(UrlA);
         WaitUntil(() => _service.GetState(UrlA, out _) == RemoteImageState.Ready);
         Assert.Equal(2, _handler.RequestCount);
+    }
+
+    [AvaloniaFact]
+    public void ReadyFileDeleted_BlockReRendered_DownloadsAgain_NotFailed()
+    {
+        var panel = Show();
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA})"), Context());
+        WaitUntil(() => _service.GetState(UrlA, out _) == RemoteImageState.Ready);
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA})"), Context());
+        Assert.Single(ImagesIn(Block(panel, 0)));
+        _service.GetState(UrlA, out var file);
+
+        File.Delete(file!); // evicted by the cache cap or a cache cleaner
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA}) edited"), Context());
+
+        Assert.NotEqual(RemoteImageState.Failed, _service.GetState(UrlA, out _));
+        WaitUntil(() => _service.GetState(UrlA, out _) == RemoteImageState.Ready);
+        panel.Update(ParsedDocument.Parse($"![alt]({UrlA}) edited"), Context());
+        Assert.Single(ImagesIn(Block(panel, 0)));
+        Assert.Equal(2, _handler.RequestCount);
+    }
+
+    [AvaloniaFact]
+    public void Download_RunsOffTheUiThread()
+    {
+        bool? onUiThread = null;
+        var handler = new FakeHttpHandler((_, _) =>
+        {
+            onUiThread = Dispatcher.UIThread.CheckAccess();
+            return Task.FromResult(FakeHttpHandler.Ok(_png));
+        });
+        var service = new RemoteImageService(
+            new RemoteImageCache(Path.Combine(_dir, "thread-cache"), new RemoteImageFetcher(handler)));
+
+        service.Request(UrlA);
+        WaitUntil(() => service.GetState(UrlA, out _) == RemoteImageState.Ready);
+
+        Assert.False(onUiThread);
+    }
+
+    [AvaloniaFact]
+    public void Allowed_OverPixelLimit_ShowsTooLarge()
+    {
+        var huge = Path.Combine(_dir, "huge.png");
+        RendererStructureTests.WritePng(huge, 20_000, 20_000, rowsOfData: 1);
+        _bodies[UrlA] = File.ReadAllBytes(huge);
+
+        Assert.Equal($"[image: alt] {UrlA} — not loaded: too large", LoadAndRender($"![alt]({UrlA})"));
+    }
+
+    [AvaloniaFact]
+    public void Allowed_ImageFormatSkiaCannotDecode_ShowsUnsupportedFormat()
+    {
+        // A TIFF header (little-endian): a recognisable image that Skia has no codec for.
+        _bodies[UrlA] = [(byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        Assert.Equal($"[image: alt] {UrlA} — not loaded: unsupported format", LoadAndRender($"![alt]({UrlA})"));
+    }
+
+    /// <summary>Renders, waits for the download, renders again; the text of the first block.</summary>
+    private string LoadAndRender(string markdown)
+    {
+        var panel = Show();
+        panel.Update(ParsedDocument.Parse(markdown), Context());
+        WaitUntil(() => _service.GetState(UrlA, out _) != RemoteImageState.Loading);
+        panel.Update(ParsedDocument.Parse(markdown), Context());
+        return TextOf(Block(panel, 0));
     }
 
     // ---- helpers ----

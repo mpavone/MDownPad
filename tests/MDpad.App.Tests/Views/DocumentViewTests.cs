@@ -58,7 +58,8 @@ public sealed class DocumentViewTests : IDisposable
             vm.Dispose();
         }
 
-        Directory.Delete(_dir, recursive: true);
+        // Remote image downloads may still be writing their cache files under _dir.
+        RemoteImageTests.DeleteDirectory(_dir);
     }
 
     // ---- EditorSetup ----
