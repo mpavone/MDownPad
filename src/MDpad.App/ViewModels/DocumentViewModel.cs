@@ -59,6 +59,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     /// move the caret to <see cref="CaretLine"/>/<see cref="CaretColumn"/> and reset their scroll position.</summary>
     public event EventHandler? ContentReplaced;
 
+    /// <summary>Raised after a successful Save As, with the new full path.</summary>
+    public event EventHandler<string>? SavedAs;
+
     public TextDocument Document { get; }
 
     [ObservableProperty]
@@ -127,11 +130,18 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     /// <summary>Saves to the current file, asking for a path first if the document was never saved.</summary>
     public Task<bool> SaveAsync() => FilePath is null ? SaveAsAsync() : SaveToAsync(FilePath);
 
+    /// <summary>Asks for a path and saves there; <see cref="SavedAs"/> is raised when it worked.</summary>
     public async Task<bool> SaveAsAsync()
     {
         var suggested = FilePath is null ? DisplayName + ".md" : DisplayName;
         var path = await _services.Dialogs.PickSavePathAsync(suggested);
-        return path is not null && await SaveToAsync(Path.GetFullPath(path));
+        if (path is null || !await SaveToAsync(Path.GetFullPath(path)))
+        {
+            return false;
+        }
+
+        SavedAs?.Invoke(this, FilePath!);
+        return true;
     }
 
     /// <summary>Returns true when the document may be closed (clean, saved, or changes discarded).</summary>

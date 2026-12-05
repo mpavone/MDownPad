@@ -269,12 +269,14 @@ public sealed partial class PreviewPanel
     private double ViewportHeight() => _scroller.Viewport.Height > 0 ? _scroller.Viewport.Height : DefaultViewportHeight;
 
     /// <summary>
-    /// A rough height for a placeholder: its source lines, wrapped at the current width, at a typical line height.
-    /// Only used until the block is rendered; the view is kept in place when the real height differs.
+    /// A rough height for a placeholder: its source lines, wrapped at the current width, at a typical line height
+    /// (both scaled with <see cref="FontScale"/>). Only used until the block is rendered; the view is kept in place
+    /// when the real height differs.
     /// </summary>
     private double EstimateHeight(Block block, string source)
     {
-        const double lineHeight = 20, blockSpacing = 12, charWidth = 7.5;
+        const double blockSpacing = 12;
+        double lineHeight = 20 * FontScale, charWidth = 7.5 * FontScale;
         var width = _blocks.Bounds.Width > 0 ? _blocks.Bounds.Width : 600;
         var charsPerLine = Math.Max(20, (int)(width / charWidth));
         var start = Math.Clamp(block.Span.Start, 0, source.Length);

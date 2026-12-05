@@ -136,7 +136,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (!File.Exists(path))
         {
-            RecentFiles.Remove(_workspace.Settings.RecentFiles, path);
+            _workspace.RemoveRecentFile(path);
             _workspace.ReportOpenError(path, "the file no longer exists.");
             return;
         }
@@ -276,6 +276,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Tabs.Clear();
         foreach (var tab in tabs)
         {
+            tab.SavedAs -= OnTabSavedAs;
             tab.Dispose();
         }
     }
@@ -339,6 +340,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void AddAndActivate(DocumentViewModel document)
     {
+        document.SavedAs += OnTabSavedAs;
         Tabs.Add(document);
         ActiveTab = document;
     }
@@ -358,8 +360,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             ActiveTab = Tabs.Count == 0 ? null : Tabs[Math.Min(index, Tabs.Count - 1)];
         }
 
+        tab.SavedAs -= OnTabSavedAs;
         tab.Dispose();
     }
+
+    private void OnTabSavedAs(object? sender, string path) => _workspace.AddRecentFile(path);
 
     private void ActivateRelative(int step)
     {

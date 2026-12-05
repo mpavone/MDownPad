@@ -25,6 +25,15 @@ public partial class App : Application
         RequestedThemeVariant = ToThemeVariant(Services.Settings.Theme);
     }
 
+    /// <summary>Switches the whole app (and so the preview colors, which are theme resources) to the theme.</summary>
+    public static void ApplyTheme(ThemePreference theme)
+    {
+        if (Current is { } app)
+        {
+            app.RequestedThemeVariant = ToThemeVariant(theme);
+        }
+    }
+
     public static ThemeVariant ToThemeVariant(ThemePreference theme) => theme switch
     {
         ThemePreference.Light => ThemeVariant.Light,
@@ -36,16 +45,21 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var workspace = Services.Workspace;
+            var services = Services;
+            var workspace = services.Workspace;
             // Every window the workspace adds (startup, File → New Window) gets its view; views close themselves when
-            // the workspace removes their window.
+            // the workspace removes their window. Only the first window gets the saved placement.
             workspace.Windows.CollectionChanged += (_, e) =>
             {
                 foreach (var window in e.NewItems?.OfType<MainWindowViewModel>() ?? [])
                 {
-                    new MainWindow { DataContext = window }.Show();
+                    var view = new MainWindow { DataContext = window };
+                    view.RestorePlacement(services.TakeStartupPlacement());
+                    view.Show();
                 }
             };
+            // A change queued just before the last window closed is still written.
+            desktop.Exit += (_, _) => services.FlushSettings();
 
             var first = workspace.CreateWindow();
             workspace.LastActiveWindow = first;

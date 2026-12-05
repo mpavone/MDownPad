@@ -53,6 +53,7 @@ public partial class MainWindow : Window
 
         InitializeTabStrip();
         InitializeMenu();
+        InitializePlacementTracking();
 
         Activated += (_, _) =>
         {
@@ -98,6 +99,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        SavePlacement();
         Follow(null);
         base.OnClosed(e);
     }
@@ -261,11 +263,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (Application.Current is { } app)
-        {
-            app.RequestedThemeVariant = App.ToThemeVariant(_workspace.Settings.Theme);
-        }
-
+        App.ApplyTheme(_workspace.Settings.Theme);
         foreach (var view in _views.Values)
         {
             view.ApplySettings();

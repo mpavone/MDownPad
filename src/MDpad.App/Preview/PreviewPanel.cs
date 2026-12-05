@@ -62,6 +62,7 @@ public sealed partial class PreviewPanel : UserControl
         _blocks.LayoutUpdated += OnLayoutUpdated;
         Content = _scroller;
         Focusable = true;
+        FontScale = 1;
         Clipboard = new ClipboardService(() => TopLevel.GetTopLevel(this));
 
         // Tunnel: a focused SelectableTextBlock would otherwise take Ctrl+A for its own select-all.
@@ -74,6 +75,42 @@ public sealed partial class PreviewPanel : UserControl
 
     /// <summary>Raised when progressive rendering has rendered the last placeholder.</summary>
     internal event EventHandler? RenderCompleted;
+
+    /// <summary>The body text size at zoom 1.</summary>
+    public const double BaseFontSize = 14;
+
+    /// <summary>The sizes the preview styles take from resources (see PreviewStyles.axaml), at zoom 1.</summary>
+    private static readonly (string Key, double Size)[] ScaledFontSizes =
+    [
+        ("MdH1FontSize", 28), ("MdH2FontSize", 22), ("MdH3FontSize", 18), ("MdH4FontSize", 16),
+        ("MdH5FontSize", 14), ("MdH6FontSize", 13), ("MdCaptionFontSize", 11), ("MdFootnoteFontSize", 12),
+    ];
+
+    /// <summary>
+    /// The zoom of the preview text: the body size and every size the preview styles set scale with it (no layout
+    /// transform, so text stays sharp and wraps at the panel's width). It is also stored as the PreviewFontScale
+    /// resource.
+    /// </summary>
+    public double FontScale
+    {
+        get;
+        set
+        {
+            // Unchanged (e.g. another setting changed): replacing the resources would restyle every block.
+            if (value == field)
+            {
+                return;
+            }
+
+            field = value;
+            FontSize = BaseFontSize * value;
+            Resources["PreviewFontScale"] = value;
+            foreach (var (key, size) in ScaledFontSizes)
+            {
+                Resources[key] = size * value;
+            }
+        }
+    }
 
     /// <summary>Receives the document text on Ctrl+A.</summary>
     public IClipboardService Clipboard { get; set; }

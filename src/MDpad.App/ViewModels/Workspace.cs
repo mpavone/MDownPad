@@ -23,8 +23,13 @@ public sealed class Workspace
     /// <summary>Raised when a window should be brought to the front (an already open file was activated in it).</summary>
     public event Action<MainWindowViewModel>? ActivateWindowRequested;
 
-    /// <summary>Raised after a setting (theme, zoom, word wrap, scroll sync) was changed from the UI.</summary>
+    /// <summary>Raised after a setting (theme, zoom, word wrap, scroll sync) was changed from the UI; a save of the
+    /// settings is requested right after.</summary>
     public event EventHandler? SettingsChanged;
+
+    /// <summary>Raised when the settings should be written to disk (a setting, the recent files or a window's
+    /// placement changed). The host coalesces the writes.</summary>
+    public event EventHandler? SettingsSaveRequested;
 
     public ObservableCollection<MainWindowViewModel> Windows { get; } = [];
 
@@ -139,6 +144,24 @@ public sealed class Workspace
         }
 
         SettingsChanged?.Invoke(this, EventArgs.Empty);
+        RequestSettingsSave();
+    }
+
+    /// <summary>Asks the host to write the settings (see <see cref="SettingsSaveRequested"/>).</summary>
+    internal void RequestSettingsSave() => SettingsSaveRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Puts a file first in the recent files (opened, or saved under a new name).</summary>
+    internal void AddRecentFile(string path)
+    {
+        RecentFiles.Add(Settings.RecentFiles, path);
+        RequestSettingsSave();
+    }
+
+    /// <summary>Drops a file from the recent files (e.g. it no longer exists).</summary>
+    internal void RemoveRecentFile(string path)
+    {
+        RecentFiles.Remove(Settings.RecentFiles, path);
+        RequestSettingsSave();
     }
 
     private async Task<bool> AskAboutDirtyAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
@@ -227,7 +250,7 @@ public sealed class Workspace
             return;
         }
 
-        RecentFiles.Add(Settings.RecentFiles, document.FilePath!);
+        AddRecentFile(document.FilePath!);
         target.AddOpenedDocument(document);
     }
 }

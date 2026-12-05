@@ -54,7 +54,7 @@ public partial class DocumentView : UserControl
         _linkHandler = ActivateLink;
         _settings = App.Services.Settings;
         Launcher = App.Services.Launcher;
-        EditorSetup.Configure(Editor, _settings);
+        ConfigurePanes();
 
         // Tunnel: the editor and the preview would otherwise take Ctrl+F / Esc for themselves.
         AddHandler(KeyDownEvent, OnFindKeyDown, RoutingStrategies.Tunnel);
@@ -68,14 +68,15 @@ public partial class DocumentView : UserControl
         DismissNoticeButton.Click += (_, _) => HideLinkNotice();
     }
 
-    /// <summary>Word wrap and the splitter ratio come from here; dragging the splitter stores the new ratio.</summary>
+    /// <summary>Word wrap, zoom and the splitter ratio come from here; dragging the splitter stores the new ratio
+    /// (and asks <see cref="Workspace"/> to save the settings).</summary>
     public AppSettings Settings
     {
         get => _settings;
         set
         {
             _settings = value;
-            EditorSetup.Configure(Editor, value);
+            ConfigurePanes();
             ApplyViewMode();
         }
     }
@@ -234,8 +235,15 @@ public partial class DocumentView : UserControl
     /// <summary>Re-applies <see cref="Settings"/> after one of them changed (word wrap, zoom, scroll sync).</summary>
     internal void ApplySettings()
     {
-        EditorSetup.Configure(Editor, _settings);
+        ConfigurePanes();
         _scrollSync?.RequestSync();
+    }
+
+    /// <summary>The editor's word wrap and font size, and the preview's font scale, from the zoom.</summary>
+    private void ConfigurePanes()
+    {
+        EditorSetup.Configure(Editor, _settings);
+        Preview.FontScale = Math.Clamp(_settings.Zoom, AppSettings.MinZoom, AppSettings.MaxZoom);
     }
 
     /// <summary>Moves the keyboard focus into the document: the editor when it is shown, else the preview.</summary>
@@ -306,6 +314,7 @@ public partial class DocumentView : UserControl
         switch (e.PropertyName)
         {
             case nameof(DocumentViewModel.ViewMode):
+                var editorHadFocus = Editor.IsKeyboardFocusWithin || FindBar.IsKeyboardFocusWithin;
                 if (_vm?.ViewMode == ViewMode.Preview)
                 {
                     // Matches are selected in the editor, which Preview hides.
@@ -313,6 +322,12 @@ public partial class DocumentView : UserControl
                 }
 
                 ApplyViewMode();
+                if (editorHadFocus && _vm?.ViewMode == ViewMode.Preview)
+                {
+                    // Keys must not reach the hidden editor (Ctrl+X, Ctrl+Z… would edit text out of sight).
+                    Preview.Focus();
+                }
+
                 break;
             case nameof(DocumentViewModel.Parsed):
             case nameof(DocumentViewModel.FilePath):
@@ -448,6 +463,7 @@ public partial class DocumentView : UserControl
         if (total > 0)
         {
             _settings.SplitterRatio = Math.Clamp(editorWidth / total, MinSplitterRatio, 1 - MinSplitterRatio);
+            Workspace?.RequestSettingsSave();
         }
     }
 
