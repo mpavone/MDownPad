@@ -140,6 +140,12 @@ Disable is driven by the ownership record, so it works from any copy:
   - MDpad's entries in `[Added Associations]` (which `gio` adds on GNOME) are removed as well.
   - Delete our desktop file and icon, run `update-desktop-database`, and delete the record.
 
+### 5.7a Another app chosen later (user decision, 2026-12-05)
+If the user configures another app for Markdown files after MDpad was enabled, MDpad leaves that setting alone, always:
+- Disable restores or removes only entries that still point to MDpad.
+- Repair at startup never takes the default back. It only re-points MDpad's own registration.
+- The menu shows "registered, but another app opens .md files". Nothing happens until the user clicks the menu item.
+
 ### 5.8 Executable moved or replaced
 MDpad is portable, so the user may move the executable or replace it after enabling.
 - **When:** at startup, only if the ownership record exists. The check runs cheaply, off the UI thread.

@@ -53,6 +53,7 @@
 - **State model:** `Off` / `On` / `NotDefault` / `OtherCopy`.
   - `NotDefault` = the record says this copy (or a missing exe) is registered, but the effective default is another app. This happens when Windows is still waiting for confirmation, or when the user later picked another app.
   - Only `On` shows the checkmark. Clicking in any other state runs Enable.
+- **Another app chosen later (user decision, spec §5.7a):** MDpad never takes the default back on its own, on either OS.
 - **Linux restore rule:** on Disable, a `[Default Applications]` entry is restored only if its current value still begins with MDpad's desktop id. If the user has since chosen another app, that choice is kept.
 - **Availability:** the feature is unavailable when the process file name (without extension) is `dotnet` or `testhost` (case-insensitive), when `Environment.ProcessPath` is null, when the path contains a control character, or when the OS is neither Windows nor Linux.
 - **Helper timeout:** helper processes (`xdg-mime`, `update-desktop-database`) are killed after 10 s and count as failed.
@@ -273,7 +274,7 @@ public sealed class LinuxFileAssociation(string exePath, LinuxDesktopPaths paths
     - `Disable_UserChoseAnotherAppMeanwhile_KeepsTheirChoice`.
     - `Disable_FromAnotherCopy_RemovesEverything`: a different exe path constructs the instance after Enable.
     - `Status_States`: `Off` / `On` / `NotDefault` / `OtherCopy` (record exe exists and differs) / `NotDefault` when the record exe is missing.
-    - `Repair_MovedExe_RepointsExecAndRecord`; `Repair_OtherCopyExists_DoesNothing`; `Repair_NoRecord_ReturnsFalse`.
+    - `Repair_MovedExe_RepointsExecAndRecord`; `Repair_OtherCopyExists_DoesNothing`; `Repair_NoRecord_ReturnsFalse`; `Repair_OtherAppIsDefault_DefaultsUntouched` (after enable, `mimeapps.list` set to `gedit.desktop`, exe moved → Repair re-points Exec, `mimeapps.list` byte-identical).
   - `LinuxFileAssociationIntegrationTests`: skipped unless `/usr/bin/xdg-mime` exists. Uses the real `ProcessRunner`, temp homes, and `CurrentDesktops` empty.
     - Enable → `xdg-mime query default text/markdown` with the temp env prints our id.
     - Disable → the original temp `mimeapps.list` content is back.
@@ -359,7 +360,7 @@ public sealed class WindowsFileAssociation(string exePath, IUserRegistry registr
     - `Disable_RestoresRegistryToPreEnableSnapshot`: start with an unrelated `Software\Classes\.md\OpenWithProgids` value `Other.md` and an unrelated `Software\RegisteredApplications` value `Foo`. After enable plus disable, `Snapshot()` equals the starting snapshot.
     - `Disable_FromAnotherCopy_RemovesEverything`.
     - `Disable_ExtensionDefaultChangedByOtherApp_LeftAlone`.
-    - `Status_States` (as in Linux); `Repair_MovedExe_Repoints`; `Repair_OtherCopyExists_DoesNothing`.
+    - `Status_States` (as in Linux); `Repair_MovedExe_Repoints`; `Repair_OtherCopyExists_DoesNothing`; `Repair_NeverTouchesExtensionDefaultsOrOpensChooser` (no `OpenUri`/`ShowOpenWithDialog` call, extension defaults unchanged).
 - [ ] **Step 2: Run** `... --filter-class "MDpad.Core.Tests.Association.WindowsFileAssociationTests"` → FAIL.
 - [ ] **Step 3: Implement** `WindowsFileAssociation`. It is plain C# with no Windows API calls, so it compiles and runs on Linux.
 - [ ] **Step 4: Run** the same filter → PASS; full suite → PASS.
