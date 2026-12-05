@@ -142,7 +142,7 @@ MDpad/
 - **Save** writes atomically: write to a temp file in the same directory, then replace the original.
 - **Unsaved changes:** closing a dirty tab, closing a window or quitting prompts as described in §5.3. Opening a file never replaces an existing tab's content.
 - **External changes:** a file watcher detects modification on disk (events debounced, as editors often write a file in several steps). If the document has no unsaved changes, it reloads automatically, keeping caret and scroll position as close as possible, and the preview updates (§5.6). If it has unsaved changes, a non-modal bar in the tab asks whether to reload (losing edits) or keep their version. A deleted or renamed file marks the tab as "missing on disk" without closing it.
-- File associations / OS "Open with" registration are **not** performed by the app (no installer). The README documents how to associate manually per OS.
+- Optional per-user association of Markdown files, turned on and off from the File menu; see `2026-12-05-file-association-design.md`.
 
 ### 5.5 Editor (v1)
 

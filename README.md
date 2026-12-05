@@ -98,20 +98,35 @@ and copied within a single block (paragraph, heading, list item, table cell, cod
 
 ## Associating `.md` files with MDpad
 
-MDpad does not register itself with the operating system (there is no installer). To open `.md` files with a
-double-click, associate them manually.
+MDpad can make itself the app that opens `.md` files on double-click. The setting is per user (no administrator
+rights needed) and is turned on and off from **File → Open .md Files with MDpad**.
 
-### On Windows
+- **Linux:** the menu item does everything automatically. It adds a launcher
+  (`io.github.mdpad.MDpad.desktop`) and makes it the default for Markdown.
+- **Windows:** the menu item registers MDpad for the current user. If Windows still needs your confirmation,
+  MDpad opens Windows' default-apps page or the **Open with** dialog once: choose MDpad and select **Always**.
+- **Turning it off:** on Linux, the app that was the default before is restored. On Windows, MDpad's
+  registration is removed and Windows asks which app to use the next time you open a `.md` file.
+- **If you pick another app later**, MDpad leaves your choice alone until you click the menu item again.
+- **Moving the executable:** start MDpad once from the new place and it re-points its own registration.
+- The option is greyed out when MDpad runs from `dotnet run`, because there is no executable to register.
+
+### Manual association (fallback)
+
+If you prefer to do it by hand, or the menu option does not work on your system, associate `.md` files manually.
+Turning the menu option off does not remove an association you made by hand.
+
+#### On Windows
 
 1. Put the executable somewhere permanent, for example `C:\Tools\MDpad\mdpad.exe`.
 2. Right-click a `.md` file → **Open with** → **Choose another app**.
 3. Choose **More apps** → **Look for another app on this PC**, select the MDpad executable.
 4. Tick **Always use this app to open .md files** (or click **Always**).
 
-### On Linux
+#### On Linux
 
 Put the executable somewhere permanent, for example `~/.local/bin/mdpad`, then create
-`~/.local/share/applications/mdpad.desktop`:
+`~/.local/share/applications/mdpad-manual.desktop`:
 
 ```ini
 [Desktop Entry]
@@ -128,8 +143,8 @@ Replace `/home/you` with your home directory (`Exec` needs an absolute path). Th
 application for Markdown and refresh the desktop database:
 
 ```sh
-xdg-mime default mdpad.desktop text/markdown
-xdg-mime default mdpad.desktop text/x-markdown
+xdg-mime default mdpad-manual.desktop text/markdown
+xdg-mime default mdpad-manual.desktop text/x-markdown
 update-desktop-database ~/.local/share/applications
 ```
 
