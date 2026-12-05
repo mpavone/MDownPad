@@ -17,6 +17,8 @@ public sealed class FakeDialogService : IDialogService
 
     public Queue<string?> SavePaths { get; } = new();
 
+    public Queue<string?> ExportPaths { get; } = new();
+
     public Queue<bool> SaveAsUtf8Answers { get; } = new();
 
     public Queue<TextEncodingKind?> Encodings { get; } = new();
@@ -65,6 +67,12 @@ public sealed class FakeDialogService : IDialogService
     {
         Record($"PickSavePath:{suggestedName}");
         return Task.FromResult(Next(SavePaths, nameof(SavePaths)));
+    }
+
+    public Task<string?> PickExportPathAsync(string suggestedName)
+    {
+        Record($"PickExportPath:{suggestedName}");
+        return Task.FromResult(Next(ExportPaths, nameof(ExportPaths)));
     }
 
     public Task<bool> AskSaveAsUtf8Async(string documentName, string encodingName)

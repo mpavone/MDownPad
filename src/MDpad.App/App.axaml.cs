@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using MDpad.App.Services;
 using MDpad.App.ViewModels;
 using MDpad.App.Views;
 using MDpad.App.Views.Dialogs;
@@ -70,6 +71,9 @@ public partial class App : Application
                 services.FlushSettings();
                 StopInstanceServer();
             };
+
+            // Browser-preview files older than a day are removed, off the UI thread.
+            _ = Task.Run(() => HtmlExportCommands.CleanPreviewCache(services.Paths.CacheDir, DateTime.UtcNow));
 
             var first = workspace.CreateWindow();
             workspace.LastActiveWindow = first;

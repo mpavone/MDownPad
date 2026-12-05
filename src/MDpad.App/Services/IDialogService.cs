@@ -29,6 +29,9 @@ public interface IDialogService
     /// <summary>Returns the chosen path, or null when cancelled.</summary>
     Task<string?> PickSavePathAsync(string suggestedName);
 
+    /// <summary>Returns the chosen .html path, or null when cancelled.</summary>
+    Task<string?> PickExportPathAsync(string suggestedName);
+
     /// <summary>Asks whether a document its encoding cannot represent may be saved as UTF-8 instead.</summary>
     Task<bool> AskSaveAsUtf8Async(string documentName, string encodingName);
 

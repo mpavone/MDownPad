@@ -20,6 +20,9 @@ public static partial class HtmlExporter
     /// <summary>Local images larger than this become placeholder text.</summary>
     public const long MaxImageBytes = 20L * 1024 * 1024;
 
+    /// <summary>Embedded local images may add up to this many bytes per export; later ones become placeholder text.</summary>
+    public const long MaxTotalImageBytes = 100L * 1024 * 1024;
+
     /// <summary>The page's Content-Security-Policy when remote images are not allowed.</summary>
     public const string ContentSecurityPolicy =
         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data:";
@@ -38,7 +41,7 @@ public static partial class HtmlExporter
                 tex = tex.slice(2, -2);
               }
               try {
-                katex.render(tex, el, { displayMode: display, throwOnError: false });
+                katex.render(tex, el, { displayMode: display, throwOnError: false, trust: false });
               } catch (e) {
                 el.classList.add('math-error');
                 el.title = String(e);
@@ -72,7 +75,10 @@ public static partial class HtmlExporter
 
     /// <summary>The HTML page for <paramref name="doc"/>. Runs synchronously on the caller's thread, which is also
     /// where <see cref="HtmlExportOptions.Tokenizer"/> is called.</summary>
-    public static string Export(ParsedDocument doc, HtmlExportOptions options)
+    public static string Export(ParsedDocument doc, HtmlExportOptions options) =>
+        Export(doc, options, MaxTotalImageBytes);
+
+    internal static string Export(ParsedDocument doc, HtmlExportOptions options, long imageBudget)
     {
         ArgumentNullException.ThrowIfNull(doc);
         ArgumentNullException.ThrowIfNull(options);
@@ -114,7 +120,7 @@ public static partial class HtmlExporter
             heading = ast.Descendants<HeadingBlock>().FirstOrDefault() is { Inline: { } inline } ? PlainText(inline) : null;
             hasMath = ast.Descendants<MathBlock>().Any() || ast.Descendants<MathInline>().Any();
             hasMermaid = ast.Descendants<FencedCodeBlock>().Any(b => b is not MathBlock && IsMermaid(b.Info));
-            RenderBody(ast, options, body);
+            RenderBody(ast, options, imageBudget, body);
         }
 
         var title = !string.IsNullOrWhiteSpace(heading) ? heading.Trim()
@@ -178,14 +184,14 @@ public static partial class HtmlExporter
     private static void AppendScript(StringBuilder page, string script) =>
         page.Append("<script>").Append(EscapeScript(script)).Append("</script>\n");
 
-    private static void RenderBody(MarkdownDocument ast, HtmlExportOptions options, TextWriter writer)
+    private static void RenderBody(MarkdownDocument ast, HtmlExportOptions options, long imageBudget, TextWriter writer)
     {
         var renderer = new HtmlRenderer(writer);
         s_pipeline.Setup(renderer);
         var renderers = renderer.ObjectRenderers;
         var mathBlockRenderer = renderers.Find<HtmlMathBlockRenderer>();
         renderers.Replace<CodeBlockRenderer>(new ExportCodeBlockRenderer(options.Tokenizer, mathBlockRenderer));
-        renderers.Replace<LinkInlineRenderer>(new ExportLinkRenderer(options));
+        renderers.Replace<LinkInlineRenderer>(new ExportLinkRenderer(options, imageBudget));
         renderers.Replace<AutolinkInlineRenderer>(new ExportAutolinkRenderer());
         renderer.Render(ast);
         writer.Flush();
@@ -303,8 +309,22 @@ public static partial class HtmlExporter
             }
 
             renderer.Write(">");
-            WriteTokens(renderer, code, tokenizer?.Tokenize(info, code));
+            WriteTokens(renderer, code, Tokenize(info, code));
             renderer.WriteLine("</code></pre>");
+        }
+
+        /// <summary>The tokenizer's tokens; null (plain code) when there is none or it throws.</summary>
+        private IReadOnlyList<CodeToken>? Tokenize(string? info, string code)
+        {
+            try
+            {
+                return tokenizer?.Tokenize(info, code);
+            }
+            // A failing highlighter must not fail the export: that block is written plain.
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>The code, escaped, with a <c>tok-…</c> span per valid token. Tokens that overlap, fall outside
@@ -336,8 +356,12 @@ public static partial class HtmlExporter
 
     /// <summary>Links keep their href only when safe; images become data: URIs, allowed remote images or placeholder
     /// text.</summary>
-    private sealed class ExportLinkRenderer(HtmlExportOptions options) : LinkInlineRenderer
+    private sealed class ExportLinkRenderer(HtmlExportOptions options, long imageBudget) : LinkInlineRenderer
     {
+        // One renderer serves one export: each resolved file is read once, and the total stays within the budget.
+        private readonly Dictionary<string, string?> _embedded = new(StringComparer.Ordinal);
+        private long _embeddedBytes;
+
         protected override void Write(HtmlRenderer renderer, LinkInline link)
         {
             var url = link.GetDynamicUrl?.Invoke() ?? link.Url ?? string.Empty;
@@ -395,15 +419,35 @@ public static partial class HtmlExporter
                 return null;
             }
 
+            var fullPath = Path.GetFullPath(path);
+            if (_embedded.TryGetValue(fullPath, out var cached))
+            {
+                return cached;
+            }
+
+            var uri = Embed(fullPath, mediaType);
+            _embedded[fullPath] = uri;
+            return uri;
+        }
+
+        private string? Embed(string path, string mediaType)
+        {
             try
             {
                 var file = new FileInfo(path);
-                if (!file.Exists || file.Length > MaxImageBytes)
+                if (!file.Exists || file.Length > MaxImageBytes || _embeddedBytes + file.Length > imageBudget)
                 {
                     return null;
                 }
 
-                return $"data:{mediaType};base64,{Convert.ToBase64String(File.ReadAllBytes(path))}";
+                var bytes = File.ReadAllBytes(path);
+                if (_embeddedBytes + bytes.Length > imageBudget)
+                {
+                    return null;
+                }
+
+                _embeddedBytes += bytes.Length;
+                return $"data:{mediaType};base64,{Convert.ToBase64String(bytes)}";
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException
                                           or ArgumentException or System.Security.SecurityException)

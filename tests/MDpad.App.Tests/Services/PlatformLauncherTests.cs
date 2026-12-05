@@ -102,6 +102,28 @@ public class PlatformLauncherTests
         Assert.Equal(["/select," + Path.GetFullPath(path)], info.ArgumentList);
     }
 
+    [Theory]
+    [InlineData("relative.html")]
+    [InlineData("/tmp/program.sh")]
+    [InlineData("/tmp/evil.html\n")]
+    [InlineData("//server/share/x.html")]
+    public void OpenFile_NotAnAbsoluteHtmlFile_Ignored(string path)
+    {
+        Launcher(HostOs.Linux).OpenFile(path);
+
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public void OpenFile_Linux_PassesPathAsSingleArgument()
+    {
+        Launcher(HostOs.Linux).OpenFile("/tmp/my preview/a.html");
+
+        var info = Assert.Single(_started);
+        Assert.False(info.UseShellExecute);
+        Assert.Equal(["/tmp/my preview/a.html"], info.ArgumentList);
+    }
+
     [Fact]
     public void RevealInFileManager_Windows_NoWindowsDirectory_Ignored()
     {

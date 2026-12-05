@@ -278,6 +278,62 @@ public sealed class HtmlExporterTests : IDisposable
         Assert.Same(VendorAssets.KatexJs, VendorAssets.KatexJs);
     }
 
+    [Fact]
+    public void Export_KatexRender_DisablesTrust()
+    {
+        Assert.Contains("trust: false", Export("$x$"));
+    }
+
+    [Fact]
+    public void Export_ThrowingTokenizer_WritesBlockPlain()
+    {
+        var html = Export("```cs\nvar x;\n```\n\n```cs\nvar y;\n```\n", tokenizer: new ThrowingTokenizer());
+
+        Assert.Contains("<code class=\"language-cs\">var x;\n</code>", html);
+        Assert.Contains("<code class=\"language-cs\">var y;\n</code>", html);
+        Assert.DoesNotContain("tok-", Body(html));
+    }
+
+    [Fact]
+    public void Export_ImagesOverTotalBudget_BecomePlaceholders()
+    {
+        var doc = WriteImages(3, 100);
+
+        var html = HtmlExporter.Export(ParsedDocument.Parse("![a](i0.png) ![b](i1.png) ![c](i2.png)"),
+            new HtmlExportOptions(doc, false, null), imageBudget: 250);
+
+        Assert.Contains("<img src=\"data:image/png;base64,", html);
+        Assert.Equal(2, Regex.Matches(html, "<img src=").Count);
+        Assert.Contains("[image: c] i2.png", html);
+    }
+
+    [Fact]
+    public void Export_SameImageTwice_CountsOnceAgainstBudget()
+    {
+        var doc = WriteImages(1, 100);
+
+        var html = HtmlExporter.Export(ParsedDocument.Parse("![a](i0.png) ![b](./i0.png) ![c](i0.png)"),
+            new HtmlExportOptions(doc, false, null), imageBudget: 150);
+
+        Assert.Equal(3, Regex.Matches(html, "<img src=").Count);
+        Assert.DoesNotContain("image-placeholder\">", Body(html));
+    }
+
+    private string WriteImages(int count, int size)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            File.WriteAllBytes(Path.Combine(_dir, $"i{i}.png"), new byte[size]);
+        }
+
+        return DocPath;
+    }
+
+    private sealed class ThrowingTokenizer : ICodeTokenizer
+    {
+        public IReadOnlyList<CodeToken>? Tokenize(string? info, string code) => throw new InvalidOperationException("boom");
+    }
+
     private static string Body(string html) => html[html.IndexOf("<body>", StringComparison.Ordinal)..];
 
     private sealed class FakeTokenizer(IReadOnlyList<CodeToken>? fixedTokens = null) : ICodeTokenizer

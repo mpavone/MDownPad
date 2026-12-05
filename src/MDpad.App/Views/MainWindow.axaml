@@ -57,6 +57,8 @@
         <MenuItem Header="_Save" InputGesture="Ctrl+S" Command="{Binding SaveCommand}" />
         <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
         <MenuItem Header="Reopen with _Encoding…" Command="{Binding ReopenWithEncodingCommand}" />
+        <MenuItem x:Name="ExportHtmlItem" Header="Export as _HTML…" InputGesture="Ctrl+Shift+E"
+                  IsEnabled="{Binding ActiveTab, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <Separator />
         <MenuItem Header="_Close Tab" InputGesture="Ctrl+W"
                   Command="{Binding CloseTabCommand}" CommandParameter="{Binding ActiveTab}" />
@@ -96,6 +98,8 @@
                     IsChecked="{Binding ScrollSync, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ScrollSyncMode.Both}}" />
         </MenuItem>
         <MenuItem x:Name="WordWrapItem" Header="_Word Wrap" ToggleType="CheckBox" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
+        <MenuItem x:Name="OpenInBrowserItem" Header="Open Preview in _Browser" InputGesture="Ctrl+Shift+B"
+                  IsEnabled="{Binding ActiveTab, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <MenuItem x:Name="LoadRemoteImagesItem" Header="_Load Remote Images Automatically" ToggleType="CheckBox"
                   IsChecked="{Binding LoadRemoteImages, Mode=TwoWay}" />
         <MenuItem Header="_Theme">

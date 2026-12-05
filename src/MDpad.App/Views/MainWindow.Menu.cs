@@ -37,6 +37,8 @@ public partial class MainWindow
         FindItem.Click += (_, _) => ActiveView?.OpenFind(replace: false);
         ReplaceItem.Click += (_, _) => ActiveView?.OpenFind(replace: true);
         CopyRenderedItem.Click += async (_, _) => await CopyRenderedTextAsync();
+        ExportHtmlItem.Click += async (_, _) => await ExportHtmlAsync();
+        OpenInBrowserItem.Click += async (_, _) => await OpenInBrowserAsync();
         AboutItem.Click += async (_, _) => await ShowAboutAsync();
     }
 
@@ -132,6 +134,27 @@ public partial class MainWindow
             ? p
             : ParsedDocument.Parse(text);
         await SetClipboardTextAsync(PlainTextExtractor.Extract(parsed), "the rendered text");
+    }
+
+    private HtmlExportCommands? ExportCommands() =>
+        _workspace is null
+            ? null
+            : new HtmlExportCommands(App.Services.Dialogs, _launcher, _workspace.Settings, App.Services.Paths.CacheDir);
+
+    internal async Task ExportHtmlAsync()
+    {
+        if (_vm?.ActiveTab is { } tab && ExportCommands() is { } commands)
+        {
+            await commands.ExportAsync(tab);
+        }
+    }
+
+    internal async Task OpenInBrowserAsync()
+    {
+        if (_vm?.ActiveTab is { } tab && ExportCommands() is { } commands)
+        {
+            await commands.OpenInBrowserAsync(tab);
+        }
     }
 
     private Task ShowAboutAsync()

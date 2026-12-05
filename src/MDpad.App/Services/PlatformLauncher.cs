@@ -72,6 +72,43 @@ public sealed class PlatformLauncher
         TryStart(info);
     }
 
+    /// <summary>Opens a local .html file (the browser preview) with the system handler, normally the default browser.
+    /// Anything else (other extensions, relative or network paths) is ignored, so this never runs a program.</summary>
+    public void OpenFile(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl) || !Path.IsPathFullyQualified(path)
+            || (path.Length >= 2 && path[0] is ('/' or '\\') && path[1] is ('/' or '\\'))
+            || !(path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+                 || path.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var info = new ProcessStartInfo { UseShellExecute = false };
+        switch (_os)
+        {
+            case HostOs.Windows:
+                info.FileName = path;
+                info.UseShellExecute = true;
+                break;
+            case HostOs.MacOS:
+                info.FileName = MacOpen;
+                info.ArgumentList.Add(path);
+                break;
+            default:
+                if (FindXdgOpen() is not { } xdgOpen)
+                {
+                    return;
+                }
+
+                info.FileName = xdgOpen;
+                info.ArgumentList.Add(path);
+                break;
+        }
+
+        TryStart(info);
+    }
+
     /// <summary>Shows a local file in the system file manager (Linux: opens its folder). Never opens the file itself.</summary>
     public void RevealInFileManager(string path)
     {

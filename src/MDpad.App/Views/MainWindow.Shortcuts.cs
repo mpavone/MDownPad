@@ -48,6 +48,8 @@ public partial class MainWindow
             {
                 Key.N => vm.NewWindow,
                 Key.S => () => vm.SaveAsCommand.Execute(null),
+                Key.E => async () => await ExportHtmlAsync(),
+                Key.B => async () => await OpenInBrowserAsync(),
                 Key.Tab => vm.PreviousTab,
                 // Ctrl++ on layouts where + needs Shift.
                 Key.OemPlus or Key.Add => vm.ZoomIn,

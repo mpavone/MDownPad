@@ -287,7 +287,7 @@ public partial class DocumentView : UserControl
     }
 
     /// <summary>Remote images are shown when the tab allows them or the setting loads them everywhere.</summary>
-    private bool AreRemoteImagesAllowed(DocumentViewModel vm) => vm.RemoteImagesAllowed || _settings.LoadRemoteImages;
+    private bool AreRemoteImagesAllowed(DocumentViewModel vm) => vm.AllowsRemoteImages(_settings);
 
     /// <summary>
     /// While the setting is on, a tab with remote images is allowed for good (turning the setting off later does

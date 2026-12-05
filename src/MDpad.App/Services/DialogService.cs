@@ -85,6 +85,24 @@ public sealed class DialogService(Func<Window?> getOwner) : IDialogService
         return file?.TryGetLocalPath();
     }
 
+    public async Task<string?> PickExportPathAsync(string suggestedName)
+    {
+        if (getOwner()?.StorageProvider is not { CanSave: true } storage)
+        {
+            return null;
+        }
+
+        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export as HTML",
+            SuggestedFileName = suggestedName,
+            DefaultExtension = "html",
+            FileTypeChoices = [new FilePickerFileType("HTML files") { Patterns = ["*.html"] }],
+            ShowOverwritePrompt = true,
+        });
+        return file?.TryGetLocalPath();
+    }
+
     public async Task<bool> AskStopAssociationAsync() =>
         getOwner() is { } owner
         && await new StopAssociationDialog().ShowDialog<bool?>(owner) == true;

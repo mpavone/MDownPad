@@ -66,6 +66,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
     public TextDocument Document { get; }
 
+    /// <summary>Identifies this tab for the lifetime of the process (e.g. to name its browser-preview file).</summary>
+    public Guid Id { get; } = Guid.NewGuid();
+
+    /// <summary>Remote images are shown when this tab allows them or the setting loads them everywhere.</summary>
+    public bool AllowsRemoteImages(MDpad.Core.Settings.AppSettings settings) =>
+        RemoteImagesAllowed || settings.LoadRemoteImages;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayName), nameof(HeaderText))]
     public partial string? FilePath { get; private set; }
