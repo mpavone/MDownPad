@@ -153,6 +153,7 @@ MDpad is portable, so the user may move the executable or replace it after enabl
 - **When:** at startup, only if the ownership record exists. The check runs cheaply, off the UI thread.
 - **Repair:** if the recorded exe no longer exists, MDpad silently re-points its **own** registration to the current executable, because the user already opted in.
 - **Another copy still exists:** if the recorded exe still exists and is a different copy, nothing changes. The menu shows the "another copy" state (§5.2), and one click moves the association to this copy.
+- **Updated MDpad (Linux):** if the recorded exe is this one but MDpad's own desktop file was written by an older version, it is rewritten with the current content (e.g. `StartupWMClass`). Defaults and the record are untouched; a missing desktop file is not recreated.
 
 ### 5.9 Code shape
 - **`MDpad.Core`:**

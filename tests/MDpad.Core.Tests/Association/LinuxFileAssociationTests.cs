@@ -556,6 +556,45 @@ public sealed class LinuxFileAssociationTests : IDisposable
     }
 
     [Fact]
+    public void Repair_DesktopFileFromOlderVersion_IsRewrittenForThisExe()
+    {
+        Create(ExeA).Enable();
+        // An older MDpad wrote the file without the lines this version adds (e.g. StartupWMClass).
+        File.WriteAllText(DesktopFile, DesktopEntry.Build(ExeA).Replace("StartupWMClass=mdpad\n", ""));
+        var list = File.ReadAllBytes(MimeApps);
+        var record = File.ReadAllBytes(RecordFile);
+
+        Assert.True(Create(ExeA).Repair());
+
+        Assert.Equal(DesktopEntry.Build(ExeA), File.ReadAllText(DesktopFile));
+        Assert.Equal(list, File.ReadAllBytes(MimeApps));
+        Assert.Equal(record, File.ReadAllBytes(RecordFile));
+    }
+
+    [Fact]
+    public void Repair_DesktopFileCurrent_DoesNothing()
+    {
+        Create(ExeA).Enable();
+        var stamp = File.GetLastWriteTimeUtc(DesktopFile);
+
+        Assert.False(Create(ExeA).Repair());
+
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(DesktopFile));
+    }
+
+    [Fact]
+    public void Repair_DesktopFileMissing_IsNotRecreated()
+    {
+        // A missing desktop file is not refreshed: re-creating it is Enable's job, done only on a user click.
+        Create(ExeA).Enable();
+        File.Delete(DesktopFile);
+
+        Assert.False(Create(ExeA).Repair());
+
+        Assert.False(File.Exists(DesktopFile));
+    }
+
+    [Fact]
     public void Repair_OtherCopyExists_DoesNothing()
     {
         Create(ExeA).Enable();

@@ -269,9 +269,23 @@ public sealed class LinuxFileAssociation(
         try
         {
             var record = ReadRecord();
-            if (record is null || fileExists(record.ExePath))
+            if (record is null)
             {
                 return false;
+            }
+
+            if (fileExists(record.ExePath))
+            {
+                // Same copy, but its desktop file was written by an older MDpad (e.g. without StartupWMClass):
+                // bring MDpad's own file up to date. Defaults are untouched; a missing file is left to Enable.
+                if (record.ExePath != exePath || !File.Exists(DesktopFilePath)
+                    || File.ReadAllText(DesktopFilePath) == DesktopEntry.Build(exePath))
+                {
+                    return false;
+                }
+
+                WriteAtomic(DesktopFilePath, DesktopEntry.Build(exePath));
+                return true;
             }
 
             // Re-point only MDpad's own registration; defaults are never taken back (§5.7a).
