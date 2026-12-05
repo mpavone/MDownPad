@@ -40,17 +40,31 @@ public sealed class AvaloniaEditTokenizer : ICodeTokenizer
             return null;
         }
 
-        DocumentHighlighter highlighter;
+        return Tokenize(definition, document);
+    }
+
+    /// <summary>Tokens of <paramref name="code"/> under <paramref name="definition"/>, or null when highlighting
+    /// fails for any reason (the block then stays plain).</summary>
+    internal static IReadOnlyList<CodeToken>? Tokenize(IHighlightingDefinition definition, string code) =>
+        Tokenize(definition, new TextDocument(code));
+
+    private static IReadOnlyList<CodeToken>? Tokenize(IHighlightingDefinition definition, TextDocument document)
+    {
         try
         {
-            highlighter = new DocumentHighlighter(document, definition);
+            return Highlight(new DocumentHighlighter(document, definition), document);
         }
-        catch (HighlightingDefinitionInvalidException)
+        // Deliberately catches everything (an invalid definition such as AvaloniaEdit's own TeX one, which has no
+        // main rule set, a regex timeout, ...): highlighting must never break the preview.
+        catch (Exception)
         {
-            // AvaloniaEdit's own TeX definition has no main rule set: the block stays plain.
             return null;
         }
+    }
 
+    private static List<CodeToken> Highlight(DocumentHighlighter highlighter, TextDocument document)
+    {
+        var code = document.Text;
         var kinds = new TokenKind[code.Length];
         for (var lineNumber = 1; lineNumber <= document.LineCount; lineNumber++)
         {

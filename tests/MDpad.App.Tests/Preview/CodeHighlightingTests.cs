@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -5,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Styling;
+using AvaloniaEdit.Highlighting;
 using MDpad.App.Preview;
 using MDpad.Core.Markdown;
 
@@ -145,4 +147,29 @@ public sealed class CodeHighlightingTests
     [AvaloniaFact]
     public void TeX_NeverThrows() =>
         Assert.Null(Record.Exception(() => AvaloniaEditTokenizer.Instance.Tokenize("tex", "\\section{x}")));
+
+    [AvaloniaFact]
+    public void HighlightingFailure_StaysPlain()
+    {
+        // A rule whose regex times out while a line is highlighted (any exception from the engine).
+        var ruleSet = new HighlightingRuleSet();
+        ruleSet.Rules.Add(new HighlightingRule
+        {
+            Regex = new Regex("(a+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(1)),
+            Color = new HighlightingColor { Name = "Keyword" },
+        });
+        var code = new string('a', 40) + "!";
+
+        Assert.Null(AvaloniaEditTokenizer.Tokenize(new FakeDefinition(ruleSet), code));
+    }
+
+    private sealed class FakeDefinition(HighlightingRuleSet mainRuleSet) : IHighlightingDefinition
+    {
+        public string Name => "fake";
+        public HighlightingRuleSet MainRuleSet => mainRuleSet;
+        public IEnumerable<HighlightingColor> NamedHighlightingColors => [];
+        public IDictionary<string, string> Properties { get; } = new Dictionary<string, string>();
+        public HighlightingRuleSet? GetNamedRuleSet(string name) => null;
+        public HighlightingColor? GetNamedColor(string name) => null;
+    }
 }

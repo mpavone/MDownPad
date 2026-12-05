@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Markdig.Extensions.Footnotes;
+using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax.Inlines;
 using MDpad.App.Preview.BlockRenderers;
@@ -103,6 +104,10 @@ public static class InlineBuilder
                     // The list item shows a check box instead; the "[ ]" text is not repeated.
                     _trimLeadingSpace = true;
                     break;
+                case MathInline math:
+                    // Centred on the line so tall formulas (fractions) do not stand above the text.
+                    AddEmbedded(MathRenderer.CreateInline(math.Content.ToString()), BaselineAlignment.Center);
+                    break;
                 case FootnoteLink { IsBackLink: true } backLink:
                     Emit(" ", style);
                     AddLink("#fnref:" + backLink.Index.ToString(CultureInfo.InvariantCulture), style, s => Emit("↩", s));
@@ -148,10 +153,10 @@ public static class InlineBuilder
             AddEmbedded(marker);
         }
 
-        private void AddEmbedded(Control control)
+        private void AddEmbedded(Control control, BaselineAlignment baseline = BaselineAlignment.Baseline)
         {
             _trimLeadingSpace = false;
-            _inlines.Add(new InlineUIContainer(control));
+            _inlines.Add(new InlineUIContainer(control) { BaselineAlignment = baseline });
             _offset += EmbeddedControlLength;
         }
 
@@ -174,7 +179,7 @@ public static class InlineBuilder
                     case CodeInline code:
                         builder.Append(code.Content);
                         break;
-                    case Markdig.Extensions.Mathematics.MathInline math:
+                    case MathInline math:
                         var fence = new string('$', math.DelimiterCount);
                         builder.Append(fence).Append(math.Content.AsSpan()).Append(fence);
                         break;

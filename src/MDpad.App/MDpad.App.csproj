@@ -19,6 +19,7 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Avalonia.AvaloniaEdit" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="CSharpMath.Avalonia" />
     <PackageReference Include="SkiaSharp" />
   </ItemGroup>
   <ItemGroup>

@@ -149,6 +149,16 @@
     <Setter Property="Margin" Value="0,6,0,0" />
   </Style>
 
+  <!-- Math: CSharpMath views draw in the inherited text colour (see MathRenderer); a formula that fails to parse
+       shows its source in the inline-code style. -->
+  <Style Selector="ScrollViewer.md-math-block">
+    <Setter Property="Padding" Value="0,4" />
+  </Style>
+  <Style Selector="TextBlock.md-math-error">
+    <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MdErrorBorderBrush}" />
+  </Style>
+
   <!-- Block quotes: left bar + muted background. -->
   <Style Selector="Border.md-quote">
     <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
