@@ -58,6 +58,10 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            // Linux: software rendering instead of GLX. Loading the Mesa GL drivers (libLLVM, libgallium) pushed idle
+            // memory to ~195 MB; software rendering measured 127 MB, within the spec's 150 MB target (§5.11).
+            // X11PlatformOptions only affect the X11 backend, so Windows rendering is unchanged.
+            .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software] })
             .WithInterFont()
             .LogToTrace();
 

@@ -41,6 +41,7 @@ chmod +x mdpad-0.1.0-linux-x64     # only needed if the executable bit was lost
 ```
 
 MDpad needs an X11 desktop (or Wayland with XWayland) and fontconfig, which every desktop distribution ships.
+It draws with software rendering, so no OpenGL driver is used (this keeps memory use low).
 On first start the executable unpacks its native libraries into `~/.net/` (standard .NET single-file behavior).
 
 ### Command line
