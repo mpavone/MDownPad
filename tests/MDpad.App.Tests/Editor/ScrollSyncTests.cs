@@ -75,21 +75,35 @@ public sealed class ScrollSyncTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void EditorToPreview_CaretMove_MovesPreviewToCaretBlock()
+    public void EditorToPreview_CaretMoveWithoutScroll_DoesNotMovePreview()
+    {
+        var f = Setup(ScrollSyncMode.EditorToPreview);
+        f.ScrollEditorToLine(201);
+        var before = f.Preview.GetTopPosition();
+        f.ResetCounts();
+
+        f.Editor.TextArea.Caret.Line = 203; // the next paragraph, inside the viewport
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(0, f.EditorScrolls);
+        Assert.Equal(0, f.PreviewScrolls);
+        Assert.Equal(before, f.Preview.GetTopPosition());
+    }
+
+    [AvaloniaFact]
+    public void EditorToPreview_CaretMoveThatScrollsEditor_SyncsFromTopLine()
     {
         var f = Setup(ScrollSyncMode.EditorToPreview);
 
-        f.Editor.TextArea.Caret.Line = 121; // paragraph 60, without scrolling the editor
+        f.Editor.TextArea.Caret.Line = 301; // paragraph 150, far below the viewport
+        f.Editor.TextArea.Caret.BringCaretToView();
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(60, f.Preview.GetTopPosition().BlockIndex);
-        Assert.Equal(1, f.PreviewScrolls);
-
-        // The caret wins over an editor scroll in the same frame.
-        f.ScrollEditorTo(f.EditorLineTop(301) + 0.5, runJobs: false);
-        f.Editor.TextArea.Caret.Line = 81;
-        Dispatcher.UIThread.RunJobs();
-        Assert.Equal(40, f.Preview.GetTopPosition().BlockIndex);
+        // The caret ends up at the bottom of the viewport, so the top line belongs to an earlier paragraph.
+        var top = f.EditorTopLine();
+        Assert.True(top < 301, $"The editor did not scroll the caret into view from the top (top line {top}).");
+        Assert.Equal(top / 2, f.Preview.GetTopPosition().BlockIndex);
+        Assert.NotEqual(150, f.Preview.GetTopPosition().BlockIndex);
     }
 
     [AvaloniaFact]
@@ -215,13 +229,43 @@ public sealed class ScrollSyncTests : IDisposable
         var text = string.Concat(Enumerable.Repeat("x\n", 9)) + "\n" + Paragraphs(ParagraphCount);
         f.Editor.Document.Text = text;
         var doc = ParsedDocument.Parse(text);
-        f.Preview.Update(doc, new RenderContext(null, _ => { }));
+        f.Preview.Update(doc, f.Context);
         f.Controller.OnParsed(doc);
         CompleteRender(f.Preview);
 
         f.ScrollEditorToLine(211); // paragraph 100 is block 101 (block 0 is the "x" paragraph)
 
         Assert.Equal(101, f.Preview.GetTopPosition().BlockIndex);
+    }
+
+    [AvaloniaFact]
+    public void OnParsed_Later_DoesNotSnapBackAnIndependentlyScrolledPreview()
+    {
+        var f = Setup(ScrollSyncMode.EditorToPreview);
+        f.UserScrollPreviewToBlock(50);
+
+        f.Editor.Document.Insert(f.Editor.Document.TextLength, "\n\nOne more paragraph.");
+        var doc = ParsedDocument.Parse(f.Editor.Document.Text);
+        f.Preview.Update(doc, f.Context);
+        f.Controller.OnParsed(doc);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(50, f.Preview.GetTopPosition().BlockIndex);
+    }
+
+    [AvaloniaFact]
+    public void Both_WhileRenderingProgressively_NoFeedbackLoop()
+    {
+        var f = Setup(ScrollSyncMode.Both, paragraphs: 2000, completeRender: false);
+        Assert.False(f.Preview.IsRenderComplete);
+
+        // The sync runs at render priority, before the background chunks: placeholders are still there.
+        f.ScrollEditorTo(f.EditorLineTop(2001) + 0.5, runJobs: false); // paragraph 1000
+        CompleteRender(f.Preview);
+
+        Assert.Equal(1, f.EditorScrolls); // the user's own scroll only
+        Assert.Equal(0, f.PreviewUserScrolls);
+        Assert.Equal(1000, f.Preview.GetTopPosition().BlockIndex);
     }
 
     [AvaloniaFact]
@@ -275,11 +319,24 @@ public sealed class ScrollSyncTests : IDisposable
         Assert.Equal(101, view.Preview.GetTopPosition().BlockIndex);
     }
 
+    [AvaloniaFact]
+    public void DocumentView_PendingAnchor_IsNotUndoneByAQueuedSync()
+    {
+        var settings = new AppSettings { ScrollSync = ScrollSyncMode.EditorToPreview };
+        var (view, vm) = ShowDocument(settings, Paragraphs(60) + "\n\n## End\n\n" + Paragraphs(60, "Tail"));
+        vm.ViewMode = ViewMode.Split;
+        vm.PendingAnchor = "end";
+        WaitUntil(() => vm.Parsed is not null && vm.PendingAnchor is null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(60, view.Preview.GetTopPosition().BlockIndex);
+    }
+
     // ---- helpers ----
 
-    private Fixture Setup(ScrollSyncMode mode)
+    private Fixture Setup(ScrollSyncMode mode, int paragraphs = ParagraphCount, bool completeRender = true)
     {
-        var f = new Fixture(Paragraphs(ParagraphCount)) { Mode = mode };
+        var f = new Fixture(Paragraphs(paragraphs), completeRender) { Mode = mode };
         _windows.Add(f.Window);
         _disposables.Add(f.Controller);
         return f;
@@ -349,7 +406,7 @@ public sealed class ScrollSyncTests : IDisposable
     {
         private readonly ScrollViewer _previewScroller;
 
-        public Fixture(string text)
+        public Fixture(string text, bool completeRender)
         {
             Editor = new TextEditor { WordWrap = true };
             Editor.Document.Text = text;
@@ -363,12 +420,18 @@ public sealed class ScrollSyncTests : IDisposable
             Dispatcher.UIThread.RunJobs();
 
             var doc = ParsedDocument.Parse(text);
-            Preview.Update(doc, new RenderContext(null, _ => { }));
-            CompleteRender(Preview);
+            Preview.Update(doc, Context);
+            if (completeRender)
+            {
+                CompleteRender(Preview);
+            }
 
             Controller = new ScrollSyncController(Editor, Preview, () => Mode, () => View);
             Controller.OnParsed(doc);
-            Dispatcher.UIThread.RunJobs();
+            if (completeRender)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
 
             _previewScroller = Preview.GetVisualDescendants().OfType<ScrollViewer>().First();
             Editor.TextArea.TextView.ScrollOffsetChanged += (_, _) => EditorScrolls++;
@@ -383,6 +446,9 @@ public sealed class ScrollSyncTests : IDisposable
         }
 
         public TextEditor Editor { get; }
+
+        /// <summary>One instance for all updates: a new link callback makes the preview rebuild every block.</summary>
+        public RenderContext Context { get; } = new(null, _ => { });
 
         public PreviewPanel Preview { get; }
 

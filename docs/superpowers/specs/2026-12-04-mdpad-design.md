@@ -184,7 +184,7 @@ Behavior:
 - **Selection (user decision, option a):** text is selectable and copyable within a single block (paragraph, heading, list item, table cell, code block). Selection across blocks is not supported in v1. `Ctrl+A` in the preview followed by copy (and Edit → Copy Rendered Text) copies the whole document as plain text, in reading order. Cross-block selection may be revisited after v1 if needed.
 - **Scroll sync in Split mode (user requirement: two-way sync must be optional):** View → Scroll Sync offers three choices, also reachable from a toolbar toggle:
   - **Off** — editor and preview scroll independently.
-  - **Editor → Preview** (default) — scrolling the editor or moving the caret scrolls the preview to the corresponding block.
+  - **Editor → Preview** (default) — scrolling the editor scrolls the preview to the block of the editor's top visible line. Moving the caret syncs only when it scrolls the editor; a caret move inside the visible area leaves the preview where it is.
   - **Both directions** — additionally, scrolling the preview scrolls the editor to the source line of the top visible block.
   The choice is a global setting, persisted, and applies to all tabs. Mapping uses the source line numbers Markdig records per block, interpolating within long blocks; a scroll caused by sync must not trigger sync back (no feedback loop or jitter).
 - Preview styling follows the active light/dark theme.

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -11,8 +12,8 @@ namespace MDpad.App.Editor;
 
 /// <summary>
 /// Keeps the preview in step with the editor in Split mode (spec §5.6). <see cref="ScrollSyncMode.EditorToPreview"/>:
-/// an editor scroll or caret move scrolls the preview to the block of the editor's top line (of the caret's line when
-/// the caret moved). <see cref="ScrollSyncMode.Both"/>: a user scroll of the preview also scrolls the editor to the
+/// an editor scroll scrolls the preview to the block of the editor's top visible line. A caret move syncs only when it
+/// scrolls the editor. <see cref="ScrollSyncMode.Both"/>: a user scroll of the preview also scrolls the editor to the
 /// source line of the preview's top position. The modes are read at every event, so a change applies at once.
 /// Syncs are coalesced to at most one per rendered frame. A scroll made by the sync does not sync back: the preview
 /// does not report its programmatic scrolls, and the editor's are ignored while the controller applies them.
@@ -29,14 +30,7 @@ public sealed class ScrollSyncController : IDisposable
     private SourceMap? _map;
 
     private bool _editorScrolled;
-    private bool _caretMoved;
     private bool _previewScrolled;
-
-    /// <summary>Which side spoke last in the pending frame (it wins when both did).</summary>
-    private bool _previewLast;
-
-    /// <summary>Whether the last editor-driven sync followed the caret; a re-sync after parsing does the same.</summary>
-    private bool _followCaret;
 
     private bool _flushPosted;
     private bool _applyingEditorScroll;
@@ -54,33 +48,33 @@ public sealed class ScrollSyncController : IDisposable
         _viewMode = viewMode;
 
         _textView.ScrollOffsetChanged += OnEditorScrolled;
-        _editor.TextArea.Caret.PositionChanged += OnCaretMoved;
         _preview.UserScrolled += OnPreviewScrolled;
     }
 
     private bool IsActive => _map is not null && _viewMode() == ViewMode.Split && _mode() != ScrollSyncMode.Off;
 
-    /// <summary>Takes the source map of a newly parsed document (shown by the preview) and re-syncs the preview.</summary>
+    /// <summary>
+    /// Takes the source map of a newly parsed document (shown by the preview). Only the first map syncs the preview:
+    /// a later parse keeps the preview where it is (the preview keeps its own position across updates), so it does
+    /// not snap back a preview the user scrolled on its own.
+    /// </summary>
     public void OnParsed(ParsedDocument doc)
     {
+        var first = _map is null;
         _map = new SourceMap(doc.Blocks);
-        RequestSync();
+        _lastPreviewTarget = null;
+        if (first)
+        {
+            RequestSync();
+        }
     }
 
     /// <summary>Syncs the preview to the editor at the next frame (when sync is active then), e.g. after the view or
     /// the sync mode changed.</summary>
     public void RequestSync()
     {
-        if (_followCaret)
-        {
-            _caretMoved = true;
-        }
-        else
-        {
-            _editorScrolled = true;
-        }
-
-        _previewLast = false;
+        _editorScrolled = true;
+        _previewScrolled = false;
         ScheduleFlush();
     }
 
@@ -93,7 +87,6 @@ public sealed class ScrollSyncController : IDisposable
 
         _disposed = true;
         _textView.ScrollOffsetChanged -= OnEditorScrolled;
-        _editor.TextArea.Caret.PositionChanged -= OnCaretMoved;
         _preview.UserScrolled -= OnPreviewScrolled;
     }
 
@@ -105,19 +98,7 @@ public sealed class ScrollSyncController : IDisposable
         }
 
         _editorScrolled = true;
-        _previewLast = false;
-        ScheduleFlush();
-    }
-
-    private void OnCaretMoved(object? sender, EventArgs e)
-    {
-        if (!IsActive)
-        {
-            return;
-        }
-
-        _caretMoved = true;
-        _previewLast = false;
+        _previewScrolled = false;
         ScheduleFlush();
     }
 
@@ -125,14 +106,19 @@ public sealed class ScrollSyncController : IDisposable
     {
         // The preview is no longer where the last sync put it.
         _lastPreviewTarget = null;
-        if (!IsActive || _mode() != ScrollSyncMode.Both)
+        if (!IsActive)
         {
             return;
         }
 
-        _previewScrolled = true;
-        _previewLast = true;
-        ScheduleFlush();
+        // A queued editor-driven sync is older than this scroll (e.g. a link followed in the preview): it must not
+        // undo it.
+        _editorScrolled = false;
+        if (_mode() == ScrollSyncMode.Both)
+        {
+            _previewScrolled = true;
+            ScheduleFlush();
+        }
     }
 
     private void ScheduleFlush()
@@ -150,25 +136,21 @@ public sealed class ScrollSyncController : IDisposable
     {
         _flushPosted = false;
         var editorScrolled = _editorScrolled;
-        var caretMoved = _caretMoved;
         var previewScrolled = _previewScrolled;
-        _editorScrolled = _caretMoved = _previewScrolled = false;
+        _editorScrolled = _previewScrolled = false;
         if (_disposed || !IsActive || _map is not { } map)
         {
             return;
         }
 
-        if (previewScrolled && _previewLast)
+        // At most one of the two is set: the later event clears the other.
+        if (previewScrolled && _mode() == ScrollSyncMode.Both)
         {
-            if (_mode() == ScrollSyncMode.Both)
-            {
-                SyncEditorToPreview(map);
-            }
+            SyncEditorToPreview(map);
         }
-        else if (editorScrolled || caretMoved)
+        else if (editorScrolled)
         {
-            _followCaret = caretMoved;
-            SyncPreviewToEditor(map, caretMoved ? _editor.TextArea.Caret.Line - 1 : EditorTopLine());
+            SyncPreviewToEditor(map, EditorTopLine());
         }
     }
 
@@ -197,7 +179,13 @@ public sealed class ScrollSyncController : IDisposable
         // Rounded up: an offset rounded down to the pixel would show the end of the line above at the top.
         var y = Math.Ceiling(top + fraction * LineHeight(number, top));
         // The editor's scroll viewer (its template part) hosts the text area; it is not exposed by the editor.
-        if (_editor.TextArea.FindAncestorOfType<ScrollViewer>() is not { } scroller || Math.Abs(scroller.Offset.Y - y) < 0.5)
+        if (_editor.TextArea.FindAncestorOfType<ScrollViewer>() is not { } scroller)
+        {
+            TraceMissingScroller();
+            return;
+        }
+
+        if (Math.Abs(scroller.Offset.Y - y) < 0.5)
         {
             return;
         }
@@ -213,6 +201,11 @@ public sealed class ScrollSyncController : IDisposable
             _applyingEditorScroll = false;
         }
     }
+
+    /// <summary>Debug builds only. Trace, not Debug.Assert, so a test host is not killed.</summary>
+    [Conditional("DEBUG")]
+    private static void TraceMissingScroller() =>
+        Trace.TraceWarning("MDpad: the editor's ScrollViewer was not found; the editor cannot follow the preview.");
 
     /// <summary>The fractional 0-based source line at the top of the editor's viewport (wrapped lines included).</summary>
     private double EditorTopLine()
