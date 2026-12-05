@@ -45,6 +45,9 @@ public partial class DocumentView : UserControl
     /// <summary>The find / replace bar's state for the current document; null while no document is shown.</summary>
     private FindReplaceViewModel? _find;
 
+    /// <summary>Syncs the panes' scrolling in Split mode for the current document; null while no document is shown.</summary>
+    private ScrollSyncController? _scrollSync;
+
     public DocumentView()
     {
         InitializeComponent();
@@ -163,6 +166,8 @@ public partial class DocumentView : UserControl
             _vm.PropertyChanged -= OnViewModelPropertyChanged;
             _vm.ContentReplaced -= OnContentReplaced;
             _vm = null;
+            _scrollSync!.Dispose();
+            _scrollSync = null;
             _previewStale = false;
             CloseFind();
             _find!.CloseRequested -= OnFindCloseRequested;
@@ -189,6 +194,7 @@ public partial class DocumentView : UserControl
         _find = new FindReplaceViewModel(vm.Document, GetEditorSelection, SelectInEditor);
         _find.CloseRequested += OnFindCloseRequested;
         FindBar.DataContext = _find;
+        _scrollSync = new ScrollSyncController(Editor, Preview, () => _settings.ScrollSync, () => vm.ViewMode);
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.ContentReplaced += OnContentReplaced;
         ApplyViewMode();
@@ -331,6 +337,7 @@ public partial class DocumentView : UserControl
 
         _previewStale = false;
         Preview.Update(parsed, new RenderContext(_vm.FilePath, _linkHandler));
+        _scrollSync?.OnParsed(parsed);
         ScrollToPendingAnchor();
     }
 
@@ -384,6 +391,9 @@ public partial class DocumentView : UserControl
         {
             ScrollToPendingAnchor();
         }
+
+        // Entering Split mode lines the preview up with the editor at once (a no-op when sync is off).
+        _scrollSync?.RequestSync();
     }
 
     /// <summary>
