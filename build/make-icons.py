@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Generates the MDpad application icons (original artwork, standard library only).
+
+Writes src/MDpad.App/Assets/mdpad.png (256x256, Linux window icon) and
+src/MDpad.App/Assets/mdpad.ico (16, 24, 32, 48, 64 px as 32-bit DIB entries, 256 px as a PNG entry).
+The design is a blue rounded square with a white "M" and a down arrow. Output is deterministic.
+
+Usage: python3 build/make-icons.py
+"""
+
+import struct
+import zlib
+from pathlib import Path
+
+ASSETS = Path(__file__).resolve().parent.parent / "src" / "MDpad.App" / "Assets"
+BACKGROUND = (0x2F, 0x6F, 0xB3)
+FOREGROUND = (0xFF, 0xFF, 0xFF)
+SUPERSAMPLE = 4
+
+# Shapes in a unit square (x right, y down).
+CORNER_MARGIN = 0.04
+CORNER_RADIUS = 0.18
+LETTER_M = [
+    (0.14, 0.74), (0.14, 0.26), (0.27, 0.26), (0.375, 0.43), (0.48, 0.26), (0.61, 0.26),
+    (0.61, 0.74), (0.495, 0.74), (0.495, 0.47), (0.375, 0.64), (0.255, 0.47), (0.255, 0.74),
+]
+ARROW = [
+    (0.71, 0.26), (0.81, 0.26), (0.81, 0.53), (0.88, 0.53), (0.76, 0.74), (0.64, 0.53), (0.71, 0.53),
+]
+
+
+def in_rounded_square(x: float, y: float) -> bool:
+    lo, hi = CORNER_MARGIN, 1.0 - CORNER_MARGIN
+    if not (lo <= x <= hi and lo <= y <= hi):
+        return False
+    cx = min(max(x, lo + CORNER_RADIUS), hi - CORNER_RADIUS)
+    cy = min(max(y, lo + CORNER_RADIUS), hi - CORNER_RADIUS)
+    return (x - cx) ** 2 + (y - cy) ** 2 <= CORNER_RADIUS ** 2
+
+
+def in_polygon(x: float, y: float, points: list[tuple[float, float]]) -> bool:
+    inside = False
+    j = len(points) - 1
+    for i, (xi, yi) in enumerate(points):
+        xj, yj = points[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def render(size: int) -> list[list[tuple[int, int, int, int]]]:
+    """Returns rows of straight (non-premultiplied) RGBA pixels, top row first."""
+    rows = []
+    samples = SUPERSAMPLE * SUPERSAMPLE
+    for py in range(size):
+        row = []
+        for px in range(size):
+            covered = 0
+            fg = 0
+            for sy in range(SUPERSAMPLE):
+                for sx in range(SUPERSAMPLE):
+                    x = (px + (sx + 0.5) / SUPERSAMPLE) / size
+                    y = (py + (sy + 0.5) / SUPERSAMPLE) / size
+                    if in_rounded_square(x, y):
+                        covered += 1
+                        if in_polygon(x, y, LETTER_M) or in_polygon(x, y, ARROW):
+                            fg += 1
+            if covered == 0:
+                row.append((0, 0, 0, 0))
+                continue
+            t = fg / covered
+            color = tuple(round(b + (f - b) * t) for b, f in zip(BACKGROUND, FOREGROUND))
+            row.append((*color, round(255 * covered / samples)))
+        rows.append(row)
+    return rows
+
+
+def png_bytes(rows: list[list[tuple[int, int, int, int]]]) -> bytes:
+    size = len(rows)
+    raw = b"".join(b"\x00" + bytes(c for pixel in row for c in pixel) for row in rows)
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+def dib_bytes(rows: list[list[tuple[int, int, int, int]]]) -> bytes:
+    """A 32-bit BGRA DIB as stored in an ICO entry: bottom-up rows, doubled height, 1-bit AND mask."""
+    size = len(rows)
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
+    pixels = b"".join(bytes((b, g, r, a)) for row in reversed(rows) for (r, g, b, a) in row)
+    mask_stride = ((size + 31) // 32) * 4
+    mask = bytearray()
+    for row in reversed(rows):
+        bits = bytearray(mask_stride)
+        for x, pixel in enumerate(row):
+            if pixel[3] == 0:
+                bits[x // 8] |= 0x80 >> (x % 8)
+        mask += bits
+    return header + pixels + bytes(mask)
+
+
+def ico_bytes(images: list[tuple[int, bytes]]) -> bytes:
+    directory = struct.pack("<HHH", 0, 1, len(images))
+    offset = 6 + 16 * len(images)
+    entries = b""
+    for size, data in images:
+        dim = 0 if size >= 256 else size
+        entries += struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    return directory + entries + b"".join(data for _, data in images)
+
+
+def main() -> None:
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    large = render(256)
+    (ASSETS / "mdpad.png").write_bytes(png_bytes(large))
+    images = [(size, dib_bytes(render(size))) for size in (16, 24, 32, 48, 64)]
+    images.append((256, png_bytes(large)))
+    (ASSETS / "mdpad.ico").write_bytes(ico_bytes(images))
+    print(f"wrote {ASSETS / 'mdpad.png'} and {ASSETS / 'mdpad.ico'}")
+
+
+if __name__ == "__main__":
+    main()

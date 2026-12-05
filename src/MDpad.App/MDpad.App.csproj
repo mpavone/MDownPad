@@ -5,6 +5,12 @@
     <RootNamespace>MDpad.App</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\mdpad.ico</ApplicationIcon>
+    <!-- Publishing (build/publish.sh): every trim and single-file warning is reported individually and fails the build. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
@@ -17,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\Markdown.xshd" LogicalName="MDpad.App.Assets.Markdown.xshd" />
+    <AvaloniaResource Include="Assets\mdpad.png" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MDpad.App.Tests" />
