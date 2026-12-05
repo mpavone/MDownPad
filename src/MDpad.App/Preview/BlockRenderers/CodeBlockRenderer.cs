@@ -1,6 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Markdig.Syntax;
+using MDpad.Core.Highlighting;
 
 namespace MDpad.App.Preview.BlockRenderers;
 
@@ -9,7 +11,7 @@ internal static class CodeBlockRenderer
 {
     public const string MermaidCaption = "Mermaid diagram — open in browser to view";
 
-    public static Control Render(CodeBlock block)
+    public static Control Render(CodeBlock block, ICodeTokenizer tokenizer)
     {
         var panel = new StackPanel();
         var language = (block as FencedCodeBlock)?.Info?.Trim();
@@ -20,11 +22,19 @@ internal static class CodeBlockRenderer
             panel.Children.Add(label);
         }
 
+        var code = block.Lines.ToString();
+        var text = MarkdownRenderer.CreateMonospaceText(code);
+        if (tokenizer.Tokenize(language, code) is { } tokens)
+        {
+            text.Text = null;
+            text.Inlines!.AddRange(BuildRuns(code, tokens));
+        }
+
         panel.Children.Add(new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = MarkdownRenderer.CreateMonospaceText(block.Lines.ToString()),
+            Content = text,
         });
 
         if (string.Equals(language, "mermaid", StringComparison.OrdinalIgnoreCase))
@@ -37,5 +47,29 @@ internal static class CodeBlockRenderer
         var border = new Border { Child = panel };
         border.Classes.Add("md-code");
         return border;
+    }
+
+    /// <summary>Runs that together spell exactly <paramref name="code"/>: a classed run per token, plain runs for
+    /// the text between them.</summary>
+    private static IEnumerable<Run> BuildRuns(string code, IReadOnlyList<CodeToken> tokens)
+    {
+        var position = 0;
+        foreach (var token in tokens)
+        {
+            if (token.Start > position)
+            {
+                yield return new Run(code[position..token.Start]);
+            }
+
+            var run = new Run(code.Substring(token.Start, token.Length));
+            run.Classes.Add("md-tok-" + token.Kind.ToString().ToLowerInvariant());
+            yield return run;
+            position = token.Start + token.Length;
+        }
+
+        if (position < code.Length)
+        {
+            yield return new Run(code[position..]);
+        }
     }
 }

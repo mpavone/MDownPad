@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<SyntaxDefinition name="YAML" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <!-- Only the colour names matter: the preview maps them to its own theme-aware colours. -->
+  <Color name="Comment" foreground="Green" />
+  <Color name="String" foreground="Blue" />
+  <Color name="Keywords" foreground="Blue" />
+  <Color name="Digits" foreground="Red" />
+  <RuleSet>
+    <Span color="Comment">
+      <Begin>(?&lt;![^\s])\#</Begin>
+      <End>$</End>
+    </Span>
+    <Span color="String">
+      <Begin>"</Begin>
+      <End>"</End>
+      <RuleSet>
+        <Span begin="\\" end="." />
+      </RuleSet>
+    </Span>
+    <Span color="String">
+      <Begin>'</Begin>
+      <End>'</End>
+    </Span>
+    <Rule color="Keywords">(?&lt;=^\s*(?:-\s+)*)[\w.\-/]+:(?=\s|$)</Rule>
+    <Rule color="Keywords">\b(?:true|false|null|True|False|Null|TRUE|FALSE|NULL|yes|no|Yes|No)\b</Rule>
+    <Rule color="Digits">(?&lt;![\w.])-?\d+(?:\.\d+)?(?![\w.])</Rule>
+  </RuleSet>
+</SyntaxDefinition>

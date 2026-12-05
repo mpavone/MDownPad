@@ -1,0 +1,115 @@
+using System.Xml;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Highlighting;
+using AvaloniaEdit.Highlighting.Xshd;
+using MDpad.Core.Highlighting;
+
+namespace MDpad.App.Preview;
+
+/// <summary>Tokenizes code with AvaloniaEdit's highlighting engine and definitions. Only the names of the
+/// definitions' colours are used (see <see cref="CodeLanguages.KindFromColorName"/>), never the colours.</summary>
+public sealed class AvaloniaEditTokenizer : ICodeTokenizer
+{
+    public static AvaloniaEditTokenizer Instance { get; } = new();
+
+    private static readonly object s_registerLock = new();
+    private static bool s_registered;
+
+    private AvaloniaEditTokenizer()
+    {
+    }
+
+    public IReadOnlyList<CodeToken>? Tokenize(string? info, string code)
+    {
+        var language = CodeLanguages.Resolve(info);
+        if (language is null || code.Length > CodeLanguages.MaxChars)
+        {
+            return null;
+        }
+
+        var document = new TextDocument(code);
+        if (document.LineCount > CodeLanguages.MaxLines)
+        {
+            return null;
+        }
+
+        EnsureRegistered();
+        var definition = HighlightingManager.Instance.GetDefinition(language);
+        if (definition is null)
+        {
+            return null;
+        }
+
+        DocumentHighlighter highlighter;
+        try
+        {
+            highlighter = new DocumentHighlighter(document, definition);
+        }
+        catch (HighlightingDefinitionInvalidException)
+        {
+            // AvaloniaEdit's own TeX definition has no main rule set: the block stays plain.
+            return null;
+        }
+
+        var kinds = new TokenKind[code.Length];
+        for (var lineNumber = 1; lineNumber <= document.LineCount; lineNumber++)
+        {
+            // Sections are listed outer before inner, so painting in order lets the innermost colour win.
+            foreach (var section in highlighter.HighlightLine(lineNumber).Sections)
+            {
+                if (section.Color?.Name is not { } name)
+                {
+                    continue;
+                }
+
+                var kind = CodeLanguages.KindFromColorName(name);
+                var start = Math.Clamp(section.Offset, 0, code.Length);
+                var end = Math.Clamp(section.Offset + section.Length, start, code.Length);
+                Array.Fill(kinds, kind, start, end - start);
+            }
+        }
+
+        var tokens = new List<CodeToken>();
+        for (var i = 0; i < kinds.Length;)
+        {
+            var kind = kinds[i];
+            var start = i;
+            while (i < kinds.Length && kinds[i] == kind)
+            {
+                i++;
+            }
+
+            if (kind != TokenKind.None)
+            {
+                tokens.Add(new CodeToken(start, i - start, kind));
+            }
+        }
+
+        return tokens;
+    }
+
+    private static void EnsureRegistered()
+    {
+        lock (s_registerLock)
+        {
+            if (s_registered)
+            {
+                return;
+            }
+
+            Register("Shell");
+            Register("YAML");
+            s_registered = true;
+        }
+    }
+
+    private static void Register(string name)
+    {
+        var resource = $"MDpad.App.Assets.{(name == "YAML" ? "Yaml" : name)}.xshd";
+        using var stream = typeof(AvaloniaEditTokenizer).Assembly.GetManifestResourceStream(resource)
+                           ?? throw new InvalidOperationException($"The {name} highlighting resource is missing.");
+        using var reader = XmlReader.Create(stream);
+        var definition = HighlightingLoader.Load(reader, HighlightingManager.Instance);
+        HighlightingManager.Instance.RegisterHighlighting(name, [], definition);
+    }
+}

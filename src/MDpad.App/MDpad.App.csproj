@@ -23,6 +23,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\Markdown.xshd" LogicalName="MDpad.App.Assets.Markdown.xshd" />
+    <EmbeddedResource Include="Assets\Shell.xshd" LogicalName="MDpad.App.Assets.Shell.xshd" />
+    <EmbeddedResource Include="Assets\Yaml.xshd" LogicalName="MDpad.App.Assets.Yaml.xshd" />
     <AvaloniaResource Include="Assets\mdpad.png" />
   </ItemGroup>
   <ItemGroup>

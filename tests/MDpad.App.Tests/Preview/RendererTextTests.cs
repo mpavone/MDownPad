@@ -244,7 +244,7 @@ public class RendererTextTests
         var scroller = Assert.Single(Descendants<ScrollViewer>(control));
         Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, scroller.HorizontalScrollBarVisibility);
         var code = Assert.IsType<SelectableTextBlock>(scroller.Content);
-        Assert.Equal("  var x = 1;\n\ty  *not em*", code.Text);
+        Assert.Equal("  var x = 1;\n\ty  *not em*", string.Concat(code.Inlines!.OfType<Run>().Select(r => r.Text)));
         Assert.Equal(MarkdownRenderer.MonospaceFont, code.FontFamily);
         Assert.DoesNotContain(Descendants<TextBlock>(control), t => t.Classes.Contains("md-mermaid-caption"));
     }

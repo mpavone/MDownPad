@@ -55,7 +55,7 @@ public sealed class MarkdownRenderer
             ParagraphBlock paragraph => ParagraphRenderer.Render(paragraph, ctx),
             // Before CodeBlock: front matter derives from it.
             YamlFrontMatterBlock frontMatter => FrontMatterRenderer.Render(frontMatter),
-            CodeBlock code => CodeBlockRenderer.Render(code),
+            CodeBlock code => CodeBlockRenderer.Render(code, AvaloniaEditTokenizer.Instance),
             QuoteBlock quote => QuoteRenderer.Render(quote, ctx, this),
             ListBlock list => ListRenderer.Render(list, ctx, this),
             Table table => TableRenderer.Render(table, ctx),

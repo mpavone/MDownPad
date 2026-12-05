@@ -12,6 +12,14 @@
           <SolidColorBrush x:Key="MdMarkBrush" Color="#FFF3B0" />
           <SolidColorBrush x:Key="MdErrorBackgroundBrush" Color="#FFEBE9" />
           <SolidColorBrush x:Key="MdErrorBorderBrush" Color="#CF222E" />
+          <SolidColorBrush x:Key="MdTokKeywordBrush" Color="#CF222E" />
+          <SolidColorBrush x:Key="MdTokTypeBrush" Color="#953800" />
+          <SolidColorBrush x:Key="MdTokStringBrush" Color="#0A3069" />
+          <SolidColorBrush x:Key="MdTokCommentBrush" Color="#59636E" />
+          <SolidColorBrush x:Key="MdTokNumberBrush" Color="#0550AE" />
+          <SolidColorBrush x:Key="MdTokPreprocessorBrush" Color="#8250DF" />
+          <SolidColorBrush x:Key="MdTokTagBrush" Color="#116329" />
+          <SolidColorBrush x:Key="MdTokAttributeBrush" Color="#0550AE" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="MdMutedBackgroundBrush" Color="#262B33" />
@@ -22,6 +30,14 @@
           <SolidColorBrush x:Key="MdMarkBrush" Color="#5C4B12" />
           <SolidColorBrush x:Key="MdErrorBackgroundBrush" Color="#3D1F22" />
           <SolidColorBrush x:Key="MdErrorBorderBrush" Color="#F85149" />
+          <SolidColorBrush x:Key="MdTokKeywordBrush" Color="#FF7B72" />
+          <SolidColorBrush x:Key="MdTokTypeBrush" Color="#FFA657" />
+          <SolidColorBrush x:Key="MdTokStringBrush" Color="#A5D6FF" />
+          <SolidColorBrush x:Key="MdTokCommentBrush" Color="#9198A1" />
+          <SolidColorBrush x:Key="MdTokNumberBrush" Color="#79C0FF" />
+          <SolidColorBrush x:Key="MdTokPreprocessorBrush" Color="#D2A8FF" />
+          <SolidColorBrush x:Key="MdTokTagBrush" Color="#7EE787" />
+          <SolidColorBrush x:Key="MdTokAttributeBrush" Color="#79C0FF" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <!-- Font sizes at zoom 1. PreviewPanel overrides them in its own resources, scaled by its FontScale
@@ -96,6 +112,30 @@
     <Setter Property="Background" Value="{DynamicResource MdMutedBackgroundBrush}" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="Run.md-tok-keyword">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokKeywordBrush}" />
+  </Style>
+  <Style Selector="Run.md-tok-type">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokTypeBrush}" />
+  </Style>
+  <Style Selector="Run.md-tok-string">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokStringBrush}" />
+  </Style>
+  <Style Selector="Run.md-tok-comment">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokCommentBrush}" />
+  </Style>
+  <Style Selector="Run.md-tok-number">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokNumberBrush}" />
+  </Style>
+  <Style Selector="Run.md-tok-preprocessor">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokPreprocessorBrush}" />
+  </Style>
+  <Style Selector="Run.md-tok-tag">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokTagBrush}" />
+  </Style>
+  <Style Selector="Run.md-tok-attribute">
+    <Setter Property="Foreground" Value="{DynamicResource MdTokAttributeBrush}" />
   </Style>
   <Style Selector="TextBlock.md-code-lang, TextBlock.md-mermaid-caption">
     <Setter Property="FontSize" Value="{DynamicResource MdCaptionFontSize}" />
