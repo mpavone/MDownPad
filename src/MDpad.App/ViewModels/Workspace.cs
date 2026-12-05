@@ -86,21 +86,31 @@ public sealed class Workspace
     /// Asks about unsaved changes in every window at once. When the answer allows quitting, all tabs are
     /// closed and every window is removed; otherwise nothing is closed.
     /// </summary>
-    public async Task<bool> ConfirmQuitAsync()
+    /// <param name="saveAllWithoutAsking">Answer Save / Save All to every question without showing it (the crash
+    /// dialog's "Save open documents and exit"): every dirty document is saved, Untitled ones through Save As.</param>
+    public async Task<bool> ConfirmQuitAsync(bool saveAllWithoutAsking = false)
     {
-        if (!await ConfirmDiscardAsync(() => Windows.SelectMany(w => w.Tabs).ToList()))
+        if (!await ConfirmDiscardAsync(() => Windows.SelectMany(w => w.Tabs).ToList(), saveAllWithoutAsking))
         {
             return false;
         }
 
+        CloseAllWithoutSaving();
+        return true;
+    }
+
+    /// <summary>Closes all tabs and removes every window without asking anything; unsaved changes are lost.</summary>
+    public void CloseAllWithoutSaving()
+    {
         foreach (var window in Windows.ToList())
         {
             window.RemoveAllTabs();
             RemoveWindow(window);
         }
-
-        return true;
     }
+
+    /// <summary>Asks the view of <paramref name="window"/> to bring it to the front.</summary>
+    public void RequestActivate(MainWindowViewModel window) => ActivateWindowRequested?.Invoke(window);
 
     internal void ReportOpenError(string path, string reason) =>
         Services.Dialogs.ShowError($"Could not open {path}: {reason}");
@@ -116,7 +126,8 @@ public sealed class Workspace
     /// Only one confirmation runs at a time (dialogs owned by one window leave the other windows usable): while one
     /// is in progress, another one is refused (false) unless none of its documents is dirty.
     /// </summary>
-    internal async Task<bool> ConfirmDiscardAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
+    internal async Task<bool> ConfirmDiscardAsync(
+        Func<IReadOnlyList<DocumentViewModel>> documents, bool saveAllWithoutAsking = false)
     {
         if (_confirming)
         {
@@ -126,7 +137,7 @@ public sealed class Workspace
         _confirming = true;
         try
         {
-            return await AskAboutDirtyAsync(documents);
+            return await AskAboutDirtyAsync(documents, saveAllWithoutAsking);
         }
         finally
         {
@@ -164,7 +175,8 @@ public sealed class Workspace
         RequestSettingsSave();
     }
 
-    private async Task<bool> AskAboutDirtyAsync(Func<IReadOnlyList<DocumentViewModel>> documents)
+    private async Task<bool> AskAboutDirtyAsync(
+        Func<IReadOnlyList<DocumentViewModel>> documents, bool saveAllWithoutAsking)
     {
         var discarded = new HashSet<DocumentViewModel>();
         while (true)
@@ -177,7 +189,9 @@ public sealed class Workspace
 
             if (dirty.Count == 1)
             {
-                switch (await Services.Dialogs.AskSaveChangesAsync(dirty[0].DisplayName))
+                switch (saveAllWithoutAsking
+                            ? SaveChoice.Save
+                            : await Services.Dialogs.AskSaveChangesAsync(dirty[0].DisplayName))
                 {
                     case SaveChoice.Save:
                         if (!await dirty[0].SaveAsync())
@@ -196,7 +210,9 @@ public sealed class Workspace
                 continue;
             }
 
-            switch (await Services.Dialogs.AskSaveAllAsync(dirty.Select(d => d.DisplayName).ToList()))
+            switch (saveAllWithoutAsking
+                        ? MultiSaveChoice.SaveAll
+                        : await Services.Dialogs.AskSaveAllAsync(dirty.Select(d => d.DisplayName).ToList()))
             {
                 case MultiSaveChoice.SaveAll:
                     foreach (var document in dirty)
@@ -237,7 +253,7 @@ public sealed class Workspace
             {
                 window.ActiveTab = existing;
                 LastActiveWindow = window;
-                ActivateWindowRequested?.Invoke(window);
+                RequestActivate(window);
                 return;
             }
 

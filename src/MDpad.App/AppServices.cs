@@ -31,7 +31,7 @@ public sealed class AppServices
         SettingsStore = new SettingsStore(paths.SettingsFile);
         Settings = SettingsStore.Load();
         Files = new DocumentFileService();
-        Dialogs = dialogs ?? new DialogService(FindDialogOwner);
+        Dialogs = dialogs ?? new DialogService(DialogOwner);
         Workspace = new Workspace(
             new DocumentServices(Files, Dialogs, FileSettleDelay, action => Dispatcher.UIThread.Post(action)),
             Settings);
@@ -107,7 +107,7 @@ public sealed class AppServices
     }
 
     /// <summary>Dialogs belong to the window the user last worked in (else any open MDpad window).</summary>
-    private Window? FindDialogOwner()
+    internal Window? DialogOwner()
     {
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
         {

@@ -252,7 +252,25 @@ public partial class MainWindow : Window
     {
         if (ReferenceEquals(window, _vm))
         {
-            Activate();
+            BringToFront();
+        }
+    }
+
+    /// <summary>Restores the window if minimized and activates it. Linux window managers often refuse focus
+    /// requests from background processes (e.g. after a forwarded launch), so the window is also raised by briefly
+    /// making it topmost.</summary>
+    private void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        if (OperatingSystem.IsLinux() && !Topmost)
+        {
+            Topmost = true;
+            Topmost = false;
         }
     }
 
@@ -272,6 +290,12 @@ public partial class MainWindow : Window
 
     // ---- Closing ----
 
+    /// <remarks>
+    /// Every close reason, OS shutdown and session end included, goes through the same confirmation: unsaved
+    /// changes are never dropped silently. The shutdown is cancelled while the question is open; the OS keeps
+    /// control (Windows lists MDpad as blocking the shutdown and offers to shut down anyway), so the shutdown is
+    /// never blocked indefinitely. Where the session ends by terminating the process instead, no Closing is raised.
+    /// </remarks>
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (_closeApproved || _vm is not { } vm || _workspace is null || !_workspace.Windows.Contains(vm))

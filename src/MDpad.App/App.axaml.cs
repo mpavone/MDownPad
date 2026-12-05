@@ -2,8 +2,10 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using MDpad.App.ViewModels;
 using MDpad.App.Views;
+using MDpad.App.Views.Dialogs;
 using MDpad.Core.Settings;
 
 namespace MDpad.App;
@@ -65,9 +67,9 @@ public partial class App : Application
             workspace.LastActiveWindow = first;
             desktop.MainWindow = desktop.Windows.OfType<MainWindow>().First(w => ReferenceEquals(w.DataContext, first));
 
-            // Command-line files (Task 24 adds forwarding from later launches); without any, one empty tab.
-            var paths = desktop.Args ?? [];
-            if (paths.Length > 0)
+            // One tab per command-line file; without any, one empty tab.
+            var paths = Startup.PrepareArgs(desktop.Args ?? []);
+            if (paths.Count > 0)
             {
                 workspace.OpenPaths(paths);
             }
@@ -76,8 +78,41 @@ public partial class App : Application
             {
                 first.NewTab();
             }
+
+            // Paths from later launches (including any that arrived while starting up) open from now on.
+            Forwarded?.AttachTo(workspace);
+
+            var crash = new CrashReporter(
+                services.Paths.CacheDir,
+                workspace,
+                logPath => new CrashDialog(logPath).AskAsync(services.DialogOwner()),
+                code => ExitAfterCrash(services, code));
+            Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                e.Handled = true;
+                crash.Report(e.Exception);
+            };
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Paths forwarded by later launches; set by <c>Program.Main</c> before the app is built (null when
+    /// running without the single-instance channel, e.g. in tests).</summary>
+    internal static ForwardedPaths? Forwarded { get; set; }
+
+    /// <summary>Ends the process after the crash dialog. The windows were already dropped from the workspace (or
+    /// the dialog failed), and the UI may be in a broken state, so the process exits right away instead of going
+    /// through the normal window-closing path; settings are still written.</summary>
+    private static void ExitAfterCrash(AppServices services, int code)
+    {
+        try
+        {
+            services.FlushSettings();
+        }
+        finally
+        {
+            Environment.Exit(code);
+        }
     }
 }
