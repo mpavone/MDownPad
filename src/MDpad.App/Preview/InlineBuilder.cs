@@ -174,6 +174,10 @@ public static class InlineBuilder
                     case CodeInline code:
                         builder.Append(code.Content);
                         break;
+                    case Markdig.Extensions.Mathematics.MathInline math:
+                        var fence = new string('$', math.DelimiterCount);
+                        builder.Append(fence).Append(math.Content.AsSpan()).Append(fence);
+                        break;
                     case HtmlEntityInline entity:
                         builder.Append(entity.Transcoded.AsSpan());
                         break;

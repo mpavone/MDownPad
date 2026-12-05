@@ -55,6 +55,8 @@ public sealed class MarkdownRenderer
             ParagraphBlock paragraph => ParagraphRenderer.Render(paragraph, ctx),
             // Before CodeBlock: front matter derives from it.
             YamlFrontMatterBlock frontMatter => FrontMatterRenderer.Render(frontMatter),
+            // Before CodeBlock: math derives from it. Shown as code until math is rendered.
+            Markdig.Extensions.Mathematics.MathBlock math => CodeBlockRenderer.Render(math, AvaloniaEditTokenizer.Instance),
             CodeBlock code => CodeBlockRenderer.Render(code, AvaloniaEditTokenizer.Instance),
             QuoteBlock quote => QuoteRenderer.Render(quote, ctx, this),
             ListBlock list => ListRenderer.Render(list, ctx, this),

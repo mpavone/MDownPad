@@ -171,8 +171,8 @@ User decisions:
   - `PlainTextExtractor`, which copies the LaTeX source (`$x$` / `$$…$$` as written);
   - console mode, which prints the source in the inline-code colour.
 - **Dollars.** Markdig's math rules decide what is math. A test documents that ordinary amounts such as
-  `costs $5 and $10` stay text. If they do not, the builder adds the minimal pipeline option that keeps them text
-  and records it here.
+  `costs $5 and $10` stay text. Verified: plain `UseMathematics()` already keeps them text (covered by
+  `DollarAmounts_AreNotMath`), so no extra option was needed.
 
 ## 6. HTML export and "Open preview in browser"
 

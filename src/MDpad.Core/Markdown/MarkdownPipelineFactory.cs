@@ -13,6 +13,7 @@ public static class MarkdownPipelineFactory
         .UseFootnotes()
         .UseDefinitionLists()
         .UseYamlFrontMatter()
+        .UseMathematics()
         .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
         .UsePreciseSourceLocation()
         .Build();

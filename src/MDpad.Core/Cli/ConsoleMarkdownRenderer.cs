@@ -1,6 +1,7 @@
 using System.Text;
 using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Footnotes;
+using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Extensions.Yaml;
@@ -67,6 +68,7 @@ public static class ConsoleMarkdownRenderer
             YamlFrontMatterBlock or LinkReferenceDefinitionGroup or LinkReferenceDefinition => null,
             HeadingBlock heading => Heading(heading, width),
             ThematicBreakBlock => [Styled(new Style { Dim = true }, new string('─', width))],
+            MathBlock math => MathLines(math), // before CodeBlock: it derives from it
             CodeBlock code => Code(code),
             HtmlBlock html => Lines(html.Lines.ToString()).Select(l => Styled(new Style { Dim = true }, l)).ToList(),
             MdTable table => TableLines(table, width),
@@ -99,6 +101,12 @@ public static class ConsoleMarkdownRenderer
         {
             var style = new Style { Fg = 32 };
             return Lines(code.Lines.ToString()).Select(l => "    " + Styled(style, l.Replace("\t", "    "))).ToList();
+        }
+
+        private List<string> MathLines(MathBlock math)
+        {
+            var style = new Style { Fg = 33 };
+            return Lines(math.Lines.ToString()).Select(l => "    " + Styled(style, l.Replace("\t", "    "))).ToList();
         }
 
         private List<string> List(ListBlock list, int width)
@@ -334,6 +342,10 @@ public static class ConsoleMarkdownRenderer
                         break;
                     case CodeInline code:
                         Span(sb, style, style with { Fg = 33 }, color ? code.Content : "`" + code.Content + "`");
+                        break;
+                    case MathInline math:
+                        var fence = new string('$', math.DelimiterCount);
+                        Span(sb, style, style with { Fg = 33 }, fence + math.Content + fence);
                         break;
                     case LineBreakInline lineBreak:
                         sb.Append(lineBreak.IsHard ? '\n' : ' ');

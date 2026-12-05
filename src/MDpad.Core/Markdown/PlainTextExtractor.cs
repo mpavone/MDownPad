@@ -1,4 +1,5 @@
 using System.Text;
+using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Extensions.Yaml;
@@ -30,6 +31,7 @@ public static class PlainTextExtractor
     private static string? Render(Block block) => block switch
     {
         YamlFrontMatterBlock or LinkReferenceDefinitionGroup or LinkReferenceDefinition or ThematicBreakBlock => null,
+        MathBlock math => "$$\n" + math.Lines + "\n$$",
         LeafBlock { Inline: not null } leaf => RenderInlines(leaf.Inline),
         CodeBlock code => code.Lines.ToString(),
         HtmlBlock html => html.Lines.ToString(),
@@ -88,6 +90,14 @@ public static class PlainTextExtractor
                     break;
                 case CodeInline code:
                     sb.Append(code.Content);
+                    break;
+                case MathInline math:
+                    var fence = new string('$', math.DelimiterCount);
+                    sb.Append(fence).Append(math.Content.ToString()).Append(fence);
+                    break;
+                case LinkDelimiterInline unmatched: // a '[' that opens no link
+                    sb.Append(unmatched.ToLiteral());
+                    AppendInlines(sb, unmatched);
                     break;
                 case LineBreakInline:
                     sb.Append('\n');

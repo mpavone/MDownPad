@@ -23,6 +23,15 @@ public sealed class PlainTextExtractorTests
     public void Extract_Table() => Assert.Equal("a\tb\n1\t2", X("| a | b |\n|---|---|\n| 1 | 2 |"));
 
     [Fact]
+    public void Extract_InlineMath_KeepsSource() => Assert.Equal("a $x^2$ b", X("a $x^2$ b"));
+
+    [Fact]
+    public void Extract_MathBlock_KeepsSource() => Assert.Equal("$$\nE=mc^2\n$$", X("$$\nE=mc^2\n$$"));
+
+    [Fact]
+    public void Extract_UnmatchedBracket_IsKept() => Assert.Equal("a [b", X("a [b"));
+
+    [Fact]
     public void Extract_CodeBlockVerbatim() => Assert.Equal("  x = 1\ny", X("```\n  x = 1\ny\n```"));
 
     [Fact]

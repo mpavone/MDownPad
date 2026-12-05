@@ -134,6 +134,22 @@ public sealed class ConsoleMarkdownRendererTests
         Assert.Equal("run \e[0;33mmake\e[0m\n", Color("run `make`"));
 
     [Fact]
+    public void Math_InlineShownAsSource() =>
+        Assert.Equal("a $x$ b\n", Plain("a $x$ b\n"));
+
+    [Fact]
+    public void Math_InlineIsColoredLikeInlineCode() =>
+        Assert.Equal("a \e[0;33m$x$\e[0m b\n", Color("a $x$ b\n"));
+
+    [Fact]
+    public void MathBlock_ShownIndented() =>
+        Assert.Equal("    E=mc^2\n", Plain("$$\nE=mc^2\n$$\n"));
+
+    [Fact]
+    public void MathBlock_ColoredLikeInlineCode() =>
+        Assert.Equal("    \e[0;33mE=mc^2\e[0m\n", Color("$$\nE=mc^2\n$$\n"));
+
+    [Fact]
     public void Color_HeadingIsBoldAndColored() =>
         Assert.Equal("\e[0;1;96mT\e[0m\n\e[0;96m═\e[0m\n", Color("# T"));
 

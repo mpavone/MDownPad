@@ -26,11 +26,11 @@ public sealed class ParsedDocumentTests
     }
 
     [Fact]
-    public void Parse_MathNotEnabled()
+    public void Parse_MathEnabled()
     {
         var doc = ParsedDocument.Parse("$x$");
-        var literal = doc.Ast.Descendants<LiteralInline>().Single();
-        Assert.Contains("$x$", literal.Content.ToString());
+        var math = doc.Ast.Descendants<Markdig.Extensions.Mathematics.MathInline>().Single();
+        Assert.Equal("x", math.Content.ToString());
     }
 
     [Fact]
@@ -140,6 +140,21 @@ public sealed class ParsedDocumentTests
         var info = Assert.Single(doc.Blocks);
         Assert.Equal((0, 2), (info.StartLine, info.EndLine));
     }
+
+    private static bool HasMath(string src) =>
+        ParsedDocument.Parse(src).Ast.Descendants().OfType<Markdig.Syntax.LeafBlock>()
+            .Where(b => b.Inline is not null)
+            .SelectMany(b => b.Inline!.Descendants())
+            .Any(i => i is Markdig.Extensions.Mathematics.MathInline);
+
+    [Fact]
+    public void DollarAmounts_AreNotMath() => Assert.False(HasMath("costs $5 and $10"));
+
+    [Fact]
+    public void InlineCodeWithDollar_IsNotMath() => Assert.False(HasMath("run `echo $HOME and $PATH` now"));
+
+    [Fact]
+    public void RealInlineMath_IsMath() => Assert.True(HasMath("a $x^2$ b"));
 
     [Fact]
     public void Parse_UnclosedFence_DoesNotThrow()
