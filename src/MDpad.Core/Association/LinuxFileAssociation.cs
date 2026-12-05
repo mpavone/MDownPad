@@ -24,6 +24,8 @@ public sealed class LinuxFileAssociation(
 
     private string DesktopFilePath => Path.Combine(ApplicationsDir, DesktopEntry.DesktopId);
 
+    private string HicolorDir => Path.Combine(paths.DataHome, "icons", "hicolor");
+
     private string IconPath =>
         Path.Combine(paths.DataHome, "icons", "hicolor", "256x256", "apps", DesktopEntry.IconName + ".png");
 
@@ -150,6 +152,7 @@ public sealed class LinuxFileAssociation(
             }
 
             UpdateDesktopDatabase();
+            RefreshIconCache();
 
             // 5. Verify (§5.5 step 8) from the user's lists, which take precedence over every system default.
             // xdg-mime query is not asked: on KDE and LXQt it reads a desktop cache that is rebuilt later, so
@@ -249,6 +252,7 @@ public sealed class LinuxFileAssociation(
             DeleteIfExists(DesktopFilePath);
             DeleteIfExists(IconPath);
             UpdateDesktopDatabase();
+            RefreshIconCache();
             File.Delete(RecordPath);
             if (!Directory.EnumerateFileSystemEntries(RecordDir).Any())
             {
@@ -285,6 +289,7 @@ public sealed class LinuxFileAssociation(
                 }
 
                 WriteAtomic(DesktopFilePath, DesktopEntry.Build(exePath));
+                RefreshIconCache();
                 return true;
             }
 
@@ -363,6 +368,31 @@ public sealed class LinuxFileAssociation(
     }
 
     private string? Tool(string name) => ToolLocator.Find(name, paths.SearchPath, fileExists);
+
+    // A user-level icon-theme.cache (often left by another app) hides icons added after it was built: GTK and
+    // GNOME Shell trust it while it is not older than the theme directory, and the dock then shows a generic icon.
+    // Rebuild it; without the tool, mark it out of date so it is ignored. Best effort.
+    private void RefreshIconCache()
+    {
+        try
+        {
+            if (!File.Exists(Path.Combine(HicolorDir, "icon-theme.cache")))
+            {
+                return;
+            }
+
+            var tool = Tool("gtk-update-icon-cache");
+            if (tool is not null && runner.Run(tool, ["-f", "-t", HicolorDir], HelperEnvironment, HelperTimeout).ExitCode == 0)
+            {
+                return;
+            }
+
+            Directory.SetLastWriteTimeUtc(HicolorDir, DateTime.UtcNow);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     private void UpdateDesktopDatabase()
     {

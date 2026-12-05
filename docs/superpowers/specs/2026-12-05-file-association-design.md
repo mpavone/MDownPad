@@ -110,7 +110,7 @@ Any copy of MDpad can read this record, and use it to repair or disable. The rec
    - any desktop-specific `$XDG_CONFIG_HOME/<desktop>-mimeapps.list`, for each desktop listed in `$XDG_CURRENT_DESKTOP`.
 
    The effective default from `xdg-mime query` is not recorded: it may come from system files the user never chose.
-3. **Icon:** copy the 256 px icon (passed from the App's resources as bytes) to `$XDG_DATA_HOME/icons/hicolor/256x256/apps/io.github.mdpad.MDpad.png`.
+3. **Icon:** copy the 256 px icon (passed from the App's resources as bytes) to `$XDG_DATA_HOME/icons/hicolor/256x256/apps/io.github.mdpad.MDpad.png`. If a user-level `icon-theme.cache` exists in that hicolor directory, rebuild it with `gtk-update-icon-cache -f -t` (or, without the tool, make it older than the directory so it is ignored); otherwise a stale cache hides the icon and docks show a generic one. The same refresh runs after Disable removes the icon.
 4. **Desktop file:** write it in `$XDG_DATA_HOME/applications/` with these keys:
    - `Type=Application`
    - `Name=MDpad`

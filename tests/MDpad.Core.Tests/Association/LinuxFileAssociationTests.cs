@@ -12,6 +12,7 @@ public sealed class LinuxFileAssociationTests : IDisposable
     private const string Bin = "/fake/bin";
     private const string XdgMime = Bin + "/xdg-mime";
     private const string UpdateDb = Bin + "/update-desktop-database";
+    private const string IconCacheTool = Bin + "/gtk-update-icon-cache";
     private static readonly byte[] Icon = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "mdpad-linux-assoc-" + Guid.NewGuid().ToString("N"));
@@ -35,6 +36,20 @@ public sealed class LinuxFileAssociationTests : IDisposable
     private string IconFile => Path.Combine(DataHome, "icons", "hicolor", "256x256", "apps", "io.github.mdpad.MDpad.png");
 
     private string RecordFile => Path.Combine(DataHome, "mdpad", "association.json");
+
+    private string Hicolor => Path.Combine(DataHome, "icons", "hicolor");
+
+    // An icon-theme.cache left by another app, as valid as GTK sees it (not older than the theme directory).
+    private string CreateStaleIconCache()
+    {
+        Directory.CreateDirectory(Path.Combine(Hicolor, "256x256"));
+        var cache = Path.Combine(Hicolor, "icon-theme.cache");
+        File.WriteAllBytes(cache, [0, 1]);
+        var past = DateTime.UtcNow.AddDays(-2);
+        File.SetLastWriteTimeUtc(cache, past);
+        Directory.SetLastWriteTimeUtc(Hicolor, past);
+        return cache;
+    }
 
     public void Dispose()
     {
@@ -592,6 +607,65 @@ public sealed class LinuxFileAssociationTests : IDisposable
         Assert.False(Create(ExeA).Repair());
 
         Assert.False(File.Exists(DesktopFile));
+    }
+
+    [Fact]
+    public void Enable_StaleIconCache_IsRebuilt()
+    {
+        CreateStaleIconCache();
+        _existing.Add(IconCacheTool);
+
+        Assert.Equal(AssociationOutcome.Enabled, Create().Enable().Outcome);
+
+        Assert.Contains(_runner.Calls, c => c.FileName == IconCacheTool && c.Arguments.SequenceEqual(["-f", "-t", Hicolor]));
+    }
+
+    [Fact]
+    public void Enable_StaleIconCache_NoTool_CacheMarkedOutOfDate()
+    {
+        var cache = CreateStaleIconCache();
+
+        Assert.Equal(AssociationOutcome.Enabled, Create().Enable().Outcome);
+
+        // GTK ignores a cache older than its theme directory, so the new icon is found by scanning.
+        Assert.True(Directory.GetLastWriteTimeUtc(Hicolor) > File.GetLastWriteTimeUtc(cache));
+    }
+
+    [Fact]
+    public void Enable_NoIconCache_RunsNoIconCacheTool()
+    {
+        _existing.Add(IconCacheTool);
+
+        Create().Enable();
+
+        Assert.DoesNotContain(_runner.Calls, c => c.FileName == IconCacheTool);
+    }
+
+    [Fact]
+    public void Disable_StaleIconCache_IsRebuilt()
+    {
+        Create().Enable();
+        CreateStaleIconCache();
+        _existing.Add(IconCacheTool);
+        _runner.Calls.Clear();
+
+        Assert.Equal(AssociationOutcome.Disabled, Create().Disable().Outcome);
+
+        Assert.Contains(_runner.Calls, c => c.FileName == IconCacheTool);
+    }
+
+    [Fact]
+    public void Repair_OlderDesktopFile_AlsoRefreshesStaleIconCache()
+    {
+        Create(ExeA).Enable();
+        File.WriteAllText(DesktopFile, DesktopEntry.Build(ExeA).Replace("StartupWMClass=mdpad\n", ""));
+        CreateStaleIconCache();
+        _existing.Add(IconCacheTool);
+        _runner.Calls.Clear();
+
+        Assert.True(Create(ExeA).Repair());
+
+        Assert.Contains(_runner.Calls, c => c.FileName == IconCacheTool);
     }
 
     [Fact]
