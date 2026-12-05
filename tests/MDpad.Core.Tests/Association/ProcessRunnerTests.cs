@@ -1,0 +1,43 @@
+using System.Diagnostics;
+using MDpad.Core.Association;
+
+namespace MDpad.Core.Tests.Association;
+
+public sealed class ProcessRunnerTests
+{
+    private static readonly TimeSpan Generous = TimeSpan.FromSeconds(10);
+
+    [Fact]
+    public void Captures_stdout_and_applies_environment()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+
+        var result = new ProcessRunner().Run(
+            "/bin/sh", ["-c", "echo $FOO"], new Dictionary<string, string> { ["FOO"] = "bar" }, Generous);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("bar\n", result.StandardOutput);
+    }
+
+    [Fact]
+    public void Times_out_and_kills_the_process()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+
+        var watch = Stopwatch.StartNew();
+        var result = new ProcessRunner().Run("/bin/sleep", ["5"], null, TimeSpan.FromMilliseconds(200));
+
+        Assert.Equal(-1, result.ExitCode);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public void Missing_file_returns_minus_one()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Linux only.");
+
+        var result = new ProcessRunner().Run("/nonexistent/tool", [], null, Generous);
+
+        Assert.Equal(-1, result.ExitCode);
+    }
+}

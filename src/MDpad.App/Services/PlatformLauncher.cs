@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using MDpad.Core.Association;
 using MDpad.Core.Settings;
 
 namespace MDpad.App.Services;
@@ -127,26 +128,7 @@ public sealed class PlatformLauncher
     }
 
     /// <summary>xdg-open from the absolute PATH entries only (empty and relative ones are skipped), else /usr/bin.</summary>
-    private string? FindXdgOpen()
-    {
-        var searchPath = _getSearchPath() ?? string.Empty;
-        // A Unix PATH: ':'-separated, and only entries starting with '/' are absolute.
-        foreach (var entry in searchPath.Split(':'))
-        {
-            if (!entry.StartsWith('/'))
-            {
-                continue;
-            }
-
-            var candidate = entry.TrimEnd('/') + "/xdg-open";
-            if (_fileExists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return _fileExists(FallbackXdgOpen) ? FallbackXdgOpen : null;
-    }
+    private string? FindXdgOpen() => ToolLocator.Find("xdg-open", _getSearchPath(), _fileExists);
 
     private void TryStart(ProcessStartInfo info)
     {

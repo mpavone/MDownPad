@@ -1,0 +1,31 @@
+namespace MDpad.Core.Association;
+
+/// <summary>Entry points for file association.</summary>
+public static class FileAssociation
+{
+    private static readonly string[] HostNames = ["dotnet", "testhost"];
+
+    /// <summary>
+    /// Whether <paramref name="processPath"/> is a launchable MDpad executable rather than a host such as
+    /// <c>dotnet</c> or <c>testhost</c>; paths with control characters are refused.
+    /// </summary>
+    public static bool IsUsableExecutablePath(string? processPath)
+    {
+        if (string.IsNullOrWhiteSpace(processPath) || processPath.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        // Both separators are handled by hand so Windows paths classify the same on every OS.
+        var name = processPath[(processPath.LastIndexOfAny(['/', '\\']) + 1)..];
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^4];
+        }
+
+        return name.Length > 0 && !HostNames.Contains(name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Picks the association implementation for this OS. <paramref name="iconPng"/> supplies the app icon lazily.</summary>
+    public static IFileAssociation ForCurrentProcess(Func<byte[]> iconPng) => new UnavailableFileAssociation();
+}
