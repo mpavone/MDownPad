@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MDpad.App.ViewModels"
+             x:Class="MDpad.App.Views.FindReplaceBar"
+             x:DataType="vm:FindReplaceViewModel"
+             x:CompileBindings="True">
+  <Border Padding="8,4" Background="{DynamicResource MdMarkBrush}">
+    <StackPanel Spacing="4">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <TextBox x:Name="QueryBox" Width="260" PlaceholderText="Find" Text="{Binding Query}" />
+        <ToggleButton x:Name="MatchCaseToggle" Content="Aa" ToolTip.Tip="Match case" IsChecked="{Binding MatchCase}" />
+        <ToggleButton x:Name="WholeWordToggle" Content="W" ToolTip.Tip="Whole word" IsChecked="{Binding WholeWord}" />
+        <ToggleButton x:Name="RegexToggle" Content=".*" ToolTip.Tip="Regular expression" IsChecked="{Binding UseRegex}" />
+        <Button x:Name="PreviousButton" Content="Previous" Command="{Binding FindPreviousCommand}" />
+        <Button x:Name="NextButton" Content="Next" Command="{Binding FindNextCommand}" />
+        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="{Binding Status}" />
+        <TextBlock x:Name="ErrorText" VerticalAlignment="Center" Foreground="Red"
+                   Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Button x:Name="CloseButton" Content="Close" Command="{Binding CloseCommand}" />
+      </StackPanel>
+      <StackPanel x:Name="ReplaceRow" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsReplaceVisible}">
+        <TextBox x:Name="ReplacementBox" Width="260" PlaceholderText="Replace with" Text="{Binding Replacement}" />
+        <Button x:Name="ReplaceButton" Content="Replace" Command="{Binding ReplaceCommand}" />
+        <Button x:Name="ReplaceAllButton" Content="Replace all" Command="{Binding ReplaceAllCommand}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

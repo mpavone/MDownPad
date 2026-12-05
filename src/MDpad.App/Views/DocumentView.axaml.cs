@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using MDpad.App.Editor;
@@ -40,6 +41,9 @@ public partial class DocumentView : UserControl
     /// the preview catches up when it is shown again.</summary>
     private bool _previewStale;
 
+    /// <summary>The find / replace bar's state for the current document; null while no document is shown.</summary>
+    private FindReplaceViewModel? _find;
+
     public DocumentView()
     {
         InitializeComponent();
@@ -48,6 +52,8 @@ public partial class DocumentView : UserControl
         Launcher = App.Services.Launcher;
         EditorSetup.Configure(Editor, _settings);
 
+        // Tunnel: the editor and the preview would otherwise take Ctrl+F / Esc for themselves.
+        AddHandler(KeyDownEvent, OnFindKeyDown, RoutingStrategies.Tunnel);
         Editor.TextArea.Caret.PositionChanged += OnCaretPositionChanged;
         Splitter.DragCompleted += OnSplitterDragCompleted;
         PanesGrid.SizeChanged += (_, _) => ApplyMinimumPaneWidths();
@@ -157,6 +163,10 @@ public partial class DocumentView : UserControl
             _vm.ContentReplaced -= OnContentReplaced;
             _vm = null;
             _previewStale = false;
+            CloseFind();
+            _find!.CloseRequested -= OnFindCloseRequested;
+            _find = null;
+            FindBar.DataContext = null;
             Preview.ReleaseAll();
             HideLinkNotice();
         }
@@ -175,11 +185,87 @@ public partial class DocumentView : UserControl
 
         Editor.IsReadOnly = false;
         _vm = vm;
+        _find = new FindReplaceViewModel(vm.Document, GetEditorSelection, SelectInEditor);
+        _find.CloseRequested += OnFindCloseRequested;
+        FindBar.DataContext = _find;
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.ContentReplaced += OnContentReplaced;
         ApplyViewMode();
         UpdatePreview();
     }
+
+    private (int Start, int Length) GetEditorSelection() => (Editor.SelectionStart, Editor.SelectionLength);
+
+    private void SelectInEditor(int start, int length)
+    {
+        Editor.Select(start, length);
+        Editor.TextArea.Caret.BringCaretToView();
+    }
+
+    /// <summary>Ctrl+F / Ctrl+H (Cmd on macOS) open the bar; Esc closes it.</summary>
+    private void OnFindKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_find is null)
+        {
+            return;
+        }
+
+        var command = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
+        if (command && e.Key is Key.F or Key.H)
+        {
+            OpenFind(replace: e.Key == Key.H);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && FindBar.IsVisible)
+        {
+            CloseFind();
+            e.Handled = true;
+        }
+    }
+
+    private void OpenFind(bool replace)
+    {
+        if (_vm is null || _find is null)
+        {
+            return;
+        }
+
+        // The editor is where matches get selected, so it has to be on screen.
+        if (_vm.ViewMode == ViewMode.Preview)
+        {
+            _vm.ViewMode = ViewMode.Split;
+        }
+
+        if (replace)
+        {
+            _find.IsReplaceVisible = true;
+        }
+
+        var selected = Editor.SelectedText;
+        if (selected.Length > 0 && !selected.Contains('\n') && !selected.Contains('\r'))
+        {
+            _find.Query = selected;
+        }
+
+        FindBar.IsVisible = true;
+        FindBar.FocusQuery();
+    }
+
+    private void CloseFind()
+    {
+        if (!FindBar.IsVisible)
+        {
+            return;
+        }
+
+        FindBar.IsVisible = false;
+        if (Editor.IsEffectivelyVisible)
+        {
+            Editor.Focus();
+        }
+    }
+
+    private void OnFindCloseRequested(object? sender, EventArgs e) => CloseFind();
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

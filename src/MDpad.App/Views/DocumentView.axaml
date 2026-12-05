@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MDpad.App.ViewModels"
              xmlns:ae="using:AvaloniaEdit"
+             xmlns:views="using:MDpad.App.Views"
              xmlns:preview="using:MDpad.App.Preview"
              x:Class="MDpad.App.Views.DocumentView"
              x:DataType="vm:DocumentViewModel"
@@ -49,6 +50,8 @@
         <TextBlock x:Name="LinkNoticeText" />
       </DockPanel>
     </Border>
+
+    <views:FindReplaceBar x:Name="FindBar" DockPanel.Dock="Top" IsVisible="False" />
 
     <!-- Column widths and visibility follow the view mode (code-behind). -->
     <Grid x:Name="PanesGrid" ColumnDefinitions="*,Auto,*">
