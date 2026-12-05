@@ -5,8 +5,8 @@ using MDpad.App.Preview.BlockRenderers;
 namespace MDpad.App.Preview;
 
 /// <summary>
-/// Decoded local images shared across preview rebuilds, keyed by (full path, last-write time, length), so an
-/// edited block does not decode its images again. Each rendered block holds a <see cref="Lease"/> on the bitmaps
+/// Decoded images shared across preview rebuilds, keyed by (full path, last-write time, length), plus the URL for
+/// a remote image's cached file, so an edited block does not decode its images again. Each rendered block holds a <see cref="Lease"/> on the bitmaps
 /// it shows; a bitmap no lease references is kept for reuse among the <see cref="MaxUnusedEntries"/> most
 /// recently released ones, and disposed when it falls out of that set. A referenced bitmap is never disposed.
 /// </summary>
@@ -40,9 +40,9 @@ internal sealed class DecodedImageCache
     /// <summary>A new, empty set of references (one per rendered block).</summary>
     public Lease CreateLease() => new(this);
 
-    private Bitmap? Acquire(string path, List<ImageKey> held)
+    private Bitmap? Acquire(string path, string? remoteUrl, List<ImageKey> held)
     {
-        if (KeyOf(path) is not { } key)
+        if (KeyOf(path, remoteUrl) is not { } key)
         {
             return null;
         }
@@ -104,12 +104,12 @@ internal sealed class DecodedImageCache
         _unused.Clear();
     }
 
-    private static ImageKey? KeyOf(string path)
+    private static ImageKey? KeyOf(string path, string? remoteUrl)
     {
         try
         {
             var info = new FileInfo(path);
-            return info.Exists ? new ImageKey(info.FullName, info.LastWriteTimeUtc, info.Length) : null;
+            return info.Exists ? new ImageKey(info.FullName, info.LastWriteTimeUtc, info.Length, remoteUrl) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
                                       or NotSupportedException or SecurityException)
@@ -118,7 +118,8 @@ internal sealed class DecodedImageCache
         }
     }
 
-    private readonly record struct ImageKey(string FullPath, DateTime LastWriteUtc, long Length);
+    /// <param name="RemoteUrl">For a remote image, its URL (the path is then its file in the download cache).</param>
+    private readonly record struct ImageKey(string FullPath, DateTime LastWriteUtc, long Length, string? RemoteUrl);
 
     private sealed class Entry(Bitmap bitmap)
     {
@@ -138,7 +139,11 @@ internal sealed class DecodedImageCache
         internal Lease(DecodedImageCache cache) => _cache = cache;
 
         /// <summary>The decoded image at <paramref name="path"/>, or null when it is missing or cannot be decoded.</summary>
-        public Bitmap? Acquire(string path) => _cache.Acquire(path, _held);
+        public Bitmap? Acquire(string path) => _cache.Acquire(path, remoteUrl: null, _held);
+
+        /// <summary>The decoded remote image <paramref name="url"/>, downloaded to <paramref name="path"/>, or null
+        /// when that file is missing or cannot be decoded.</summary>
+        public Bitmap? AcquireRemote(string url, string path) => _cache.Acquire(path, url, _held);
 
         /// <summary>Drops every reference this lease holds. The lease can be used again afterwards.</summary>
         public void Release() => _cache.Release(_held);

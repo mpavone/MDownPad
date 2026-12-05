@@ -96,6 +96,8 @@
                     IsChecked="{Binding ScrollSync, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ScrollSyncMode.Both}}" />
         </MenuItem>
         <MenuItem x:Name="WordWrapItem" Header="_Word Wrap" ToggleType="CheckBox" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
+        <MenuItem x:Name="LoadRemoteImagesItem" Header="Load Remote _Images Automatically" ToggleType="CheckBox"
+                  IsChecked="{Binding LoadRemoteImages, Mode=TwoWay}" />
         <MenuItem Header="_Theme">
           <MenuItem x:Name="ThemeSystemItem" Header="_System" ToggleType="Radio" GroupName="Theme"
                     IsChecked="{Binding Theme, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ThemePreference.System}}" />

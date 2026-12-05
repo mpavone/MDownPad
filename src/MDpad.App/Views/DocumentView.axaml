@@ -45,6 +45,16 @@
       <TextBlock Text="{Binding Parsed.ParseWarning}" />
     </Border>
 
+    <!-- Shown while the document has remote images the tab does not load (no request without consent). -->
+    <Border x:Name="RemoteImageBar" Classes="doc-bar" DockPanel.Dock="Top" IsVisible="False">
+      <DockPanel>
+        <StackPanel Classes="doc-bar-buttons" DockPanel.Dock="Right">
+          <Button x:Name="LoadRemoteImagesButton" Content="Load images" />
+        </StackPanel>
+        <TextBlock x:Name="RemoteImageBarText" />
+      </DockPanel>
+    </Border>
+
     <!-- Shown for links to non-Markdown local files: they are never opened, only offered for revealing. -->
     <Border x:Name="LinkNotice" Classes="doc-bar" DockPanel.Dock="Top" IsVisible="False"
             Background="{DynamicResource MdMutedBackgroundBrush}">

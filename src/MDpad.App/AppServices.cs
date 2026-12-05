@@ -4,11 +4,13 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using MDpad.App.Preview;
 using MDpad.App.Services;
 using MDpad.App.ViewModels;
 using MDpad.App.Views;
 using MDpad.Core.Association;
 using MDpad.Core.Files;
+using MDpad.Core.RemoteImages;
 using MDpad.Core.Settings;
 
 namespace MDpad.App;
@@ -42,6 +44,8 @@ public sealed class AppServices
             new DocumentServices(Files, Dialogs, FileSettleDelay, action => Dispatcher.UIThread.Post(action)),
             Settings);
         Workspace.SettingsSaveRequested += (_, _) => SaveSettings();
+        RemoteImages = new RemoteImageService(
+            new RemoteImageCache(Path.Combine(paths.CacheDir, "images"), new RemoteImageFetcher()));
     }
 
     public AppPaths Paths { get; }
@@ -56,6 +60,9 @@ public sealed class AppServices
     public PlatformLauncher Launcher { get; } = new();
 
     public IDialogService Dialogs { get; }
+
+    /// <summary>Remote images of every tab: downloaded only for tabs that allow them, at most once per URL.</summary>
+    public RemoteImageService RemoteImages { get; }
 
     /// <summary>Per-user registration as the .md handler.</summary>
     public IFileAssociation FileAssociation { get; }

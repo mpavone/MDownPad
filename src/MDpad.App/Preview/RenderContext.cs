@@ -20,6 +20,18 @@ public sealed record RenderContext(string? DocumentPath, Action<LinkTarget> OnLi
     /// </summary>
     internal DecodedImageCache.Lease? Images { get; init; }
 
+    /// <summary>
+    /// Whether the tab allows remote (http/https) images. When false they stay placeholders, and neither the
+    /// network nor the disk cache is touched.
+    /// </summary>
+    public bool RemoteImagesAllowed { get; init; }
+
+    /// <summary>Where remote images are requested and their state looked up; without it they stay placeholders.</summary>
+    public RemoteImageService? RemoteImages { get; init; }
+
+    /// <summary>The service to use for remote images, or null when they must stay placeholders.</summary>
+    internal RemoteImageService? AllowedRemoteImages => RemoteImagesAllowed ? RemoteImages : null;
+
     /// <summary>The context for the children of a container block (one level deeper).</summary>
     public RenderContext Nested() => this with { Depth = Depth + 1 };
 }

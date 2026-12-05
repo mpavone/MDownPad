@@ -390,7 +390,7 @@ public sealed class RendererStructureTests : IDisposable
     /// Writes an RGB PNG of the given size (solid grey), without any imaging library. With
     /// <paramref name="rowsOfData"/> only that many rows of pixel data are written (a truncated image).
     /// </summary>
-    private static void WritePng(string path, int width, int height, int? rowsOfData = null)
+    internal static void WritePng(string path, int width, int height, int? rowsOfData = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var rows = rowsOfData ?? height;

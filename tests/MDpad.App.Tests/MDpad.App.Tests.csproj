@@ -16,6 +16,9 @@
     <None Include="..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\MDpad.Core.Tests\Fakes\FakeHttpHandler.cs" Link="Fakes\FakeHttpHandler.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\MDpad.App\MDpad.App.csproj" />
   </ItemGroup>
 </Project>

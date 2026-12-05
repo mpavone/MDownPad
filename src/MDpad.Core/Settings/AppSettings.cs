@@ -37,6 +37,10 @@ public sealed class AppSettings
 
     public bool WordWrap { get; set; } = true;
 
+    /// <summary>Every tab loads its remote (http/https) images without asking. Off by default: no network request
+    /// without the user's consent.</summary>
+    public bool LoadRemoteImages { get; set; }
+
     public double SplitterRatio { get; set; } = 0.5;
 
     public ScrollSyncMode ScrollSync { get; set; } = ScrollSyncMode.EditorToPreview;

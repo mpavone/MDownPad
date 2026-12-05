@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using MDpad.App.Editor;
@@ -17,13 +18,16 @@ namespace MDpad.App.Views;
 
 /// <summary>
 /// One document (the content of a tab): the source editor and the preview side by side according to the view mode,
-/// plus the external-change bar, the missing-file banner and the notice for links to non-Markdown files. The view
-/// follows its <see cref="DocumentViewModel"/> only while it is in the visual tree; when it leaves the tree or gets
-/// another document, the preview's controls and decoded images are released.
+/// plus the external-change bar, the missing-file banner, the remote-images bar and the notice for links to
+/// non-Markdown files. The view follows its <see cref="DocumentViewModel"/> only while it is in the visual tree; when
+/// it leaves the tree or gets another document, the preview's controls and decoded images are released.
 /// </summary>
 public partial class DocumentView : UserControl
 {
     private const double MinSplitterRatio = 0.1;
+
+    /// <summary>Spec §3.3: finished downloads re-render the preview at most once per this interval.</summary>
+    private static readonly TimeSpan RemoteImageUpdateDelay = TimeSpan.FromMilliseconds(100);
 
     /// <summary>One instance for the view's lifetime: <see cref="PreviewPanel.Update"/> rebuilds every block when the
     /// link callback changes.</summary>
@@ -48,12 +52,29 @@ public partial class DocumentView : UserControl
     /// <summary>Syncs the panes' scrolling in Split mode for the current document; null while no document is shown.</summary>
     private ScrollSyncController? _scrollSync;
 
+    /// <summary>The service whose <see cref="RemoteImageService.Changed"/> this view listens to while it follows a
+    /// document.</summary>
+    private RemoteImageService? _subscribedRemoteImages;
+
+    /// <summary>True while a preview update is queued after a download finished.</summary>
+    private bool _remoteImageUpdatePending;
+
+    /// <summary>Whether remote images were allowed in the preview's last update.</summary>
+    private bool _previewRemoteImagesAllowed;
+
+    /// <summary>
+    /// True when the document's failed remote images are to be retried at its next parse: it was just (re)opened in
+    /// this view or reloaded (spec §3.1).
+    /// </summary>
+    private bool _retryFailedImages;
+
     public DocumentView()
     {
         InitializeComponent();
         _linkHandler = ActivateLink;
         _settings = App.Services.Settings;
         Launcher = App.Services.Launcher;
+        RemoteImages = App.Services.RemoteImages;
         ConfigurePanes();
 
         // Tunnel: the editor and the preview would otherwise take Ctrl+F / Esc for themselves.
@@ -66,6 +87,13 @@ public partial class DocumentView : UserControl
         KeepMineButton.Click += (_, _) => _vm?.KeepMine();
         RevealButton.Click += (_, _) => RevealNoticePath();
         DismissNoticeButton.Click += (_, _) => HideLinkNotice();
+        LoadRemoteImagesButton.Click += (_, _) =>
+        {
+            if (_vm is not null)
+            {
+                _vm.RemoteImagesAllowed = true;
+            }
+        };
     }
 
     /// <summary>Word wrap, zoom and the splitter ratio come from here; dragging the splitter stores the new ratio
@@ -78,11 +106,15 @@ public partial class DocumentView : UserControl
             _settings = value;
             ConfigurePanes();
             ApplyViewMode();
+            SyncRemoteImages();
         }
     }
 
     /// <summary>Opens web links and reveals local files.</summary>
     public PlatformLauncher Launcher { get; set; }
+
+    /// <summary>Where remote images are downloaded (shared by all tabs). Set it before the view shows a document.</summary>
+    public RemoteImageService RemoteImages { get; set; }
 
     /// <summary>Where links to other Markdown files are opened; without it such links do nothing.</summary>
     public Workspace? Workspace { get; set; }
@@ -176,6 +208,10 @@ public partial class DocumentView : UserControl
             FindBar.DataContext = null;
             Preview.ReleaseAll();
             HideLinkNotice();
+            _subscribedRemoteImages!.Changed -= OnRemoteImageChanged;
+            _subscribedRemoteImages = null;
+            _remoteImageUpdatePending = false;
+            RemoteImageBar.IsVisible = false;
         }
 
         if (vm is null)
@@ -198,6 +234,11 @@ public partial class DocumentView : UserControl
         _scrollSync = new ScrollSyncController(Editor, Preview, () => _settings.ScrollSync, () => vm.ViewMode);
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.ContentReplaced += OnContentReplaced;
+        _subscribedRemoteImages = RemoteImages;
+        _subscribedRemoteImages.Changed += OnRemoteImageChanged;
+        _retryFailedImages = true;
+        RetryFailedImages();
+        SyncRemoteImages();
         ApplyViewMode();
         UpdatePreview();
     }
@@ -236,7 +277,73 @@ public partial class DocumentView : UserControl
     internal void ApplySettings()
     {
         ConfigurePanes();
+        SyncRemoteImages();
+        if (_vm is not null && AreRemoteImagesAllowed(_vm) != _previewRemoteImagesAllowed)
+        {
+            UpdatePreview();
+        }
+
         _scrollSync?.RequestSync();
+    }
+
+    /// <summary>Remote images are shown when the tab allows them or the setting loads them everywhere.</summary>
+    private bool AreRemoteImagesAllowed(DocumentViewModel vm) => vm.RemoteImagesAllowed || _settings.LoadRemoteImages;
+
+    /// <summary>
+    /// While the setting is on, a tab with remote images is allowed for good (turning the setting off later does
+    /// not unload them, spec §3.1). The bar shows when the document has remote images the tab does not load.
+    /// </summary>
+    private void SyncRemoteImages()
+    {
+        if (_vm is not { } vm)
+        {
+            RemoteImageBar.IsVisible = false;
+            return;
+        }
+
+        var count = vm.RemoteImageCount;
+        if (_settings.LoadRemoteImages && count > 0 && !vm.RemoteImagesAllowed)
+        {
+            vm.RemoteImagesAllowed = true;
+        }
+
+        RemoteImageBarText.Text = $"This document has {count} remote image{(count == 1 ? "" : "s")}. "
+                                  + "They are not loaded, so their sites can't see you opened it.";
+        RemoteImageBar.IsVisible = count > 0 && !AreRemoteImagesAllowed(vm);
+    }
+
+    /// <summary>Once the document is parsed after a (re)open or reload, its failed remote images are forgotten so
+    /// the preview requests them again.</summary>
+    private void RetryFailedImages()
+    {
+        if (_retryFailedImages && _vm?.Parsed is not null)
+        {
+            _retryFailedImages = false;
+            RemoteImages.ForgetFailures(_vm.RemoteImageUrls);
+        }
+    }
+
+    /// <summary>A download finished: one of this document's images re-renders the preview (coalesced).</summary>
+    private void OnRemoteImageChanged(string url)
+    {
+        if (_vm is not { } vm || _remoteImageUpdatePending || !AreRemoteImagesAllowed(vm)
+            || !vm.RemoteImageUrls.Contains(url))
+        {
+            return;
+        }
+
+        _remoteImageUpdatePending = true;
+        _ = Task.Delay(RemoteImageUpdateDelay).ContinueWith(
+            _ => Dispatcher.UIThread.Post(() =>
+            {
+                // The view may have left the document meanwhile (tab closed or switched).
+                if (_remoteImageUpdatePending && ReferenceEquals(_vm, vm))
+                {
+                    _remoteImageUpdatePending = false;
+                    UpdatePreview();
+                }
+            }),
+            TaskScheduler.Default);
     }
 
     /// <summary>The editor's word wrap and font size, and the preview's font scale, from the zoom.</summary>
@@ -330,11 +437,21 @@ public partial class DocumentView : UserControl
 
                 break;
             case nameof(DocumentViewModel.Parsed):
+                RetryFailedImages();
+                UpdatePreview();
+                break;
             case nameof(DocumentViewModel.FilePath):
                 UpdatePreview();
                 break;
             case nameof(DocumentViewModel.PendingAnchor):
                 ScrollToPendingAnchor();
+                break;
+            case nameof(DocumentViewModel.RemoteImageCount):
+                SyncRemoteImages();
+                break;
+            case nameof(DocumentViewModel.RemoteImagesAllowed):
+                SyncRemoteImages();
+                UpdatePreview();
                 break;
         }
     }
@@ -344,6 +461,7 @@ public partial class DocumentView : UserControl
         if (_vm is not null)
         {
             MoveCaretTo(_vm);
+            _retryFailedImages = true;
         }
     }
 
@@ -380,7 +498,12 @@ public partial class DocumentView : UserControl
         }
 
         _previewStale = false;
-        Preview.Update(parsed, new RenderContext(_vm.FilePath, _linkHandler));
+        _previewRemoteImagesAllowed = AreRemoteImagesAllowed(_vm);
+        Preview.Update(parsed, new RenderContext(_vm.FilePath, _linkHandler)
+        {
+            RemoteImagesAllowed = _previewRemoteImagesAllowed,
+            RemoteImages = RemoteImages,
+        });
         _scrollSync?.OnParsed(parsed);
         ScrollToPendingAnchor();
     }

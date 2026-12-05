@@ -7,7 +7,8 @@ using SkiaSharp;
 namespace MDpad.App.Preview.BlockRenderers;
 
 /// <summary>
-/// Image inlines. Only local files are loaded (never the network); anything that cannot be shown — remote,
+/// Image inlines. Local files are loaded; remote (http/https) images only when the context allows them, through its
+/// <see cref="RemoteImageService"/>. Anything that cannot be shown — remote and not allowed, still loading, failed,
 /// missing, unreadable, not an image, too large — becomes placeholder text instead.
 /// </summary>
 internal static class ImageInlineRenderer
@@ -24,17 +25,43 @@ internal static class ImageInlineRenderer
     /// </summary>
     public const long MaxDecodePixels = 40_000_000;
 
+    /// <summary>The placeholder of an image that is not shown (v1's, also for remote images not allowed).</summary>
     public static string PlaceholderText(string alt, string url) => $"[image: {alt}] {url}";
 
     /// <summary>
-    /// An <c>md-image</c> control for a local image, or null when it must be shown as a placeholder. Embedded in a
+    /// The placeholder for an image <see cref="TryCreate"/> did not show: for an allowed remote image it tells its
+    /// load state (call it after <see cref="TryCreate"/>, which may have changed that state).
+    /// </summary>
+    public static string PlaceholderText(string alt, string url, RenderContext ctx)
+    {
+        if (LinkResolver.IsRemote(url) && ctx.AllowedRemoteImages is { } remote)
+        {
+            switch (remote.GetState(url, out var detail))
+            {
+                case RemoteImageState.NotRequested or RemoteImageState.Loading:
+                    return $"[image: {alt}] loading…";
+                case RemoteImageState.Failed:
+                    return $"[image: {alt}] {url} — not loaded: {detail}";
+            }
+        }
+
+        return PlaceholderText(alt, url);
+    }
+
+    /// <summary>
+    /// An <c>md-image</c> control for the image, or null when it must be shown as a placeholder. Embedded in a
     /// text block, the image is measured against the block's width and shrinks (never grows) to fit it.
     /// The bitmap comes from <see cref="RenderContext.Images"/> when the context has one, else it is decoded here.
+    /// An allowed remote image not requested yet is requested here.
     /// </summary>
     public static Control? TryCreate(string url, RenderContext ctx)
     {
-        if (LinkResolver.IsRemote(url) || LinkResolver.ResolveLocalImage(url, ctx.DocumentPath) is not { } path
-            || (ctx.Images is { } images ? images.Acquire(path) : TryDecode(path)) is not { } bitmap)
+        var bitmap = LinkResolver.IsRemote(url)
+            ? TryAcquireRemote(url, ctx)
+            : LinkResolver.ResolveLocalImage(url, ctx.DocumentPath) is { } path
+                ? ctx.Images is { } images ? images.Acquire(path) : TryDecode(path)
+                : null;
+        if (bitmap is null)
         {
             return null;
         }
@@ -42,6 +69,31 @@ internal static class ImageInlineRenderer
         var image = new Image { Source = bitmap, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
         image.Classes.Add("md-image");
         return image;
+    }
+
+    private static Bitmap? TryAcquireRemote(string url, RenderContext ctx)
+    {
+        if (ctx.AllowedRemoteImages is not { } remote)
+        {
+            return null;
+        }
+
+        switch (remote.GetState(url, out var file))
+        {
+            case RemoteImageState.NotRequested:
+                remote.Request(url);
+                return null;
+            case RemoteImageState.Ready:
+                var bitmap = ctx.Images is { } images ? images.AcquireRemote(url, file!) : TryDecode(file!);
+                if (bitmap is null)
+                {
+                    remote.MarkUndecodable(url);
+                }
+
+                return bitmap;
+            default:
+                return null;
+        }
     }
 
     internal static Bitmap? TryDecode(string path)

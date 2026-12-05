@@ -125,7 +125,8 @@ public static class InlineBuilder
                 ? source.Substring(inline.Span.Start, inline.Span.Length)
                 : string.Empty;
 
-        /// <summary>A local image as an embedded control, else placeholder text with the alt text and URL.</summary>
+        /// <summary>An image as an embedded control, else placeholder text with the alt text and URL (or, for an
+        /// allowed remote image, its load state).</summary>
         private void AddImage(LinkInline image, RunStyle style)
         {
             var url = image.Url ?? string.Empty;
@@ -135,7 +136,7 @@ public static class InlineBuilder
             }
             else
             {
-                Emit(ImageInlineRenderer.PlaceholderText(AltText(image), url), style with { ImagePlaceholder = true });
+                Emit(ImageInlineRenderer.PlaceholderText(AltText(image), url, ctx), style with { ImagePlaceholder = true });
             }
         }
 

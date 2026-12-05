@@ -15,11 +15,14 @@ using MDpad.App.Editor;
 using MDpad.App.Preview;
 using MDpad.App.Services;
 using MDpad.App.Tests.Fakes;
+using MDpad.App.Tests.Preview;
 using MDpad.App.ViewModels;
 using MDpad.App.Views;
 using MDpad.Core.Files;
 using MDpad.Core.Markdown;
+using MDpad.Core.RemoteImages;
 using MDpad.Core.Settings;
+using MDpad.Core.Tests.Fakes;
 
 namespace MDpad.App.Tests.Views;
 
@@ -31,6 +34,17 @@ public sealed class DocumentViewTests : IDisposable
     private readonly List<ProcessStartInfo> _started = [];
     private readonly List<DocumentViewModel> _created = [];
     private readonly List<Window> _windows = [];
+    private readonly FakeHttpHandler _http;
+    private RemoteImageService _remoteImages;
+
+    public DocumentViewTests()
+    {
+        var png = Path.Combine(_dir, "dot.png");
+        RendererStructureTests.WritePng(png, 2, 2);
+        _http = FakeHttpHandler.Bytes(File.ReadAllBytes(png));
+        _remoteImages = new RemoteImageService(
+            new RemoteImageCache(Path.Combine(_dir, "image-cache"), new RemoteImageFetcher(_http)));
+    }
 
     public void Dispose()
     {
@@ -323,6 +337,156 @@ public sealed class DocumentViewTests : IDisposable
 
         vm.Document.Text = "fine again";
         WaitUntil(() => !view.ParseWarningBar.IsVisible);
+    }
+
+    // ---- Remote images ----
+
+    private const string RemoteImagesDocument =
+        "![a](https://example.com/a.png) and ![again](https://example.com/a.png)\n\n"
+        + "![b](https://example.com/b.png) ![local](dot.png) [a link](https://example.com/page)\n";
+
+    [AvaloniaFact]
+    public void RemoteImageBar_ShownWhenRemoteImagesAndNotAllowed()
+    {
+        var (view, vm) = ShowNew(RemoteImagesDocument);
+        vm.ViewMode = ViewMode.Split;
+
+        WaitUntil(() => view.RemoteImageBar.IsEffectivelyVisible);
+        Assert.Equal(2, vm.RemoteImageCount);
+        Assert.Contains(
+            "This document has 2 remote images. They are not loaded, so their sites can't see you opened it.",
+            TextsIn(view.RemoteImageBar));
+        Assert.Equal("Load images", view.LoadRemoteImagesButton.Content);
+        Assert.Contains("[image: a] https://example.com/a.png", string.Concat(PreviewTexts(view)));
+        Pump(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(0, _http.RequestCount);
+    }
+
+    [AvaloniaFact]
+    public void RemoteImageBar_LoadButton_AllowsTab_AndHidesBar()
+    {
+        var (view, vm) = ShowNew(RemoteImagesDocument);
+        vm.ViewMode = ViewMode.Split;
+        WaitUntil(() => view.RemoteImageBar.IsEffectivelyVisible);
+
+        Click(view.LoadRemoteImagesButton);
+
+        Assert.True(vm.RemoteImagesAllowed);
+        Assert.False(view.RemoteImageBar.IsVisible);
+        // Both downloads complete; the tab re-renders on its own (no edit needed).
+        WaitUntil(() => PreviewImages(view).Count == 3);
+        Assert.Equal(2, _http.RequestCount);
+        Assert.False(_settings.LoadRemoteImages);
+    }
+
+    [AvaloniaFact]
+    public void RemoteImageBar_HiddenWhenSettingOn()
+    {
+        _settings.LoadRemoteImages = true;
+        var (view, vm) = ShowNew(RemoteImagesDocument);
+        vm.ViewMode = ViewMode.Split;
+
+        WaitUntil(() => vm.RemoteImageCount == 2);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(view.RemoteImageBar.IsVisible);
+        Assert.True(vm.RemoteImagesAllowed);
+        WaitUntil(() => PreviewImages(view).Count == 3);
+    }
+
+    [AvaloniaFact]
+    public void RemoteImageBar_HiddenWithoutRemoteImages()
+    {
+        var (view, vm) = ShowNew("![local](dot.png) and [a link](https://example.com/page)");
+        vm.ViewMode = ViewMode.Split;
+
+        WaitUntil(() => vm.Parsed is not null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(0, vm.RemoteImageCount);
+        Assert.False(view.RemoteImageBar.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void RemoteImageBar_SettingTurnedOff_KeepsImagesOfTabsThatLoaded()
+    {
+        _settings.LoadRemoteImages = true;
+        var (view, vm) = ShowNew(RemoteImagesDocument);
+        vm.ViewMode = ViewMode.Split;
+        WaitUntil(() => PreviewImages(view).Count == 3);
+        var (otherView, other) = ShowNew("No images yet.");
+        other.ViewMode = ViewMode.Split;
+        WaitUntil(() => other.Parsed is not null);
+
+        _settings.LoadRemoteImages = false;
+        view.ApplySettings();
+        otherView.ApplySettings();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(vm.RemoteImagesAllowed);
+        Assert.False(view.RemoteImageBar.IsVisible);
+        Assert.Equal(3, PreviewImages(view).Count);
+        // A tab that had no remote images was not allowed: one added now waits for the user.
+        other.Document.Text = "![late](https://example.com/late.png)";
+        WaitUntil(() => otherView.RemoteImageBar.IsEffectivelyVisible);
+        Assert.False(other.RemoteImagesAllowed);
+    }
+
+    [AvaloniaFact]
+    public void RemoteImages_TabClosedDuringDownload_UnsubscribesAndIsHarmless()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var png = File.ReadAllBytes(Path.Combine(_dir, "dot.png"));
+        var http = new FakeHttpHandler(async (_, _) =>
+        {
+            await gate.Task;
+            return FakeHttpHandler.Ok(png);
+        });
+        var service = new RemoteImageService(
+            new RemoteImageCache(Path.Combine(_dir, "gated-cache"), new RemoteImageFetcher(http)));
+        var vm = New(RemoteImagesDocument);
+        vm.ViewMode = ViewMode.Split;
+        vm.RemoteImagesAllowed = true;
+        var view = new DocumentView { Settings = _settings, Launcher = Launcher(), RemoteImages = service, DataContext = vm };
+        var window = new Window { Width = 800, Height = 600, Content = view };
+        window.Show();
+        WaitUntil(() => http.RequestCount == 2);
+        Assert.Equal(1, service.ListenerCount);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(0, service.ListenerCount);
+
+        gate.SetResult();
+        WaitUntil(() => service.GetState("https://example.com/b.png", out _) == RemoteImageState.Ready);
+        Pump(TimeSpan.FromMilliseconds(200));
+        Assert.Empty(view.Preview.GetLogicalDescendants().OfType<Image>());
+    }
+
+    [AvaloniaFact]
+    public void RemoteImages_FailedUrl_RetriedWhenTabReopened()
+    {
+        var png = File.ReadAllBytes(Path.Combine(_dir, "dot.png"));
+        var calls = 0;
+        var http = new FakeHttpHandler((_, _) => Task.FromResult(Interlocked.Increment(ref calls) == 1
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)
+            : FakeHttpHandler.Ok(png)));
+        _remoteImages = new RemoteImageService(
+            new RemoteImageCache(Path.Combine(_dir, "retry-cache"), new RemoteImageFetcher(http)));
+        const string markdown = "![a](https://example.com/a.png)";
+        var (first, firstVm) = ShowNew(markdown);
+        firstVm.ViewMode = ViewMode.Split;
+        firstVm.RemoteImagesAllowed = true;
+        WaitUntil(() => PreviewTexts(first).Any(t => t.Contains("not loaded: HTTP 503", StringComparison.Ordinal)));
+        ((Window)first.Parent!).Close();
+        Dispatcher.UIThread.RunJobs();
+
+        var (second, secondVm) = ShowNew(markdown);
+        secondVm.ViewMode = ViewMode.Split;
+        secondVm.RemoteImagesAllowed = true;
+
+        WaitUntil(() => PreviewImages(second).Count == 1);
+        Assert.Equal(2, http.RequestCount);
     }
 
     // ---- Caret ----
@@ -649,7 +813,14 @@ public sealed class DocumentViewTests : IDisposable
 
     private DocumentView Show(DocumentViewModel vm, Workspace? workspace = null)
     {
-        var view = new DocumentView { Settings = _settings, Launcher = Launcher(), Workspace = workspace, DataContext = vm };
+        var view = new DocumentView
+        {
+            Settings = _settings,
+            Launcher = Launcher(),
+            RemoteImages = _remoteImages,
+            Workspace = workspace,
+            DataContext = vm,
+        };
         var window = new Window { Width = 800, Height = 600, Content = view };
         _windows.Add(window);
         window.Show();
@@ -680,6 +851,14 @@ public sealed class DocumentViewTests : IDisposable
     private static List<string> PreviewTexts(DocumentView view) =>
         Blocks(view).SelectMany(b => new[] { b }.Concat(b.GetLogicalDescendants()).OfType<TextBlock>())
             .Select(TextOf)
+            .ToList();
+
+    private static List<Image> PreviewImages(DocumentView view) =>
+        Blocks(view).SelectMany(b => new[] { b }.Concat(b.GetLogicalDescendants()).OfType<TextBlock>())
+            .SelectMany(t => t.Inlines ?? [])
+            .OfType<InlineUIContainer>()
+            .Select(c => c.Child)
+            .OfType<Image>()
             .ToList();
 
     private static List<string> TextsIn(Control root) =>

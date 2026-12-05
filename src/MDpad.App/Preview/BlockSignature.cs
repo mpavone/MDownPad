@@ -4,29 +4,52 @@ using Markdig.Extensions.Footnotes;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using MDpad.Core.Markdown;
 
 namespace MDpad.App.Preview;
 
 /// <summary>
 /// What a top-level block's rendering takes from the rest of the document: heading ids (duplicate suffixes),
-/// resolved link and image targets (reference definitions), and footnote numbers. Two blocks with the same source
-/// render the same only when their signatures are equal too.
+/// resolved link and image targets (reference definitions), footnote numbers, and the load state of its remote
+/// images when the tab allows them. Two blocks with the same source render the same only when their signatures are
+/// equal too.
 /// </summary>
 internal static class BlockSignature
 {
     private const char Separator = '\u001f';
 
-    /// <summary>The signature of <paramref name="block"/>; empty when nothing in it depends on other blocks.</summary>
-    public static string Compute(Block block)
+    /// <summary>
+    /// The signature of <paramref name="block"/> rendered with <paramref name="ctx"/>; empty when nothing in it
+    /// depends on other blocks or on remote image downloads.
+    /// </summary>
+    public static string Compute(Block block, RenderContext ctx)
     {
         var builder = new StringBuilder();
+        var remote = ctx.AllowedRemoteImages;
         Visit(block, item =>
         {
             Append(builder, item);
+            if (remote is not null && item is LinkInline { IsImage: true, Url: { } url } && LinkResolver.IsRemote(url))
+            {
+                builder.Append("R:").Append(url).Append(':').Append(StateToken(remote, url)).Append(Separator);
+            }
+
             return false;
         });
         return builder.ToString();
     }
+
+    /// <summary>
+    /// Not requested counts as loading: rendering requests it at once, and keying the two apart would rebuild the
+    /// block a second time for nothing.
+    /// </summary>
+    private static string StateToken(RemoteImageService remote, string url) =>
+        remote.GetState(url, out _) switch
+        {
+            RemoteImageState.Ready => "ready",
+            RemoteImageState.Failed => "failed",
+            _ => "loading",
+        };
 
     /// <summary>
     /// Visits <paramref name="block"/>, its descendant blocks and their inlines in document order, stopping as soon

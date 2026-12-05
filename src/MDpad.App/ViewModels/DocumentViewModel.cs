@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using CommunityToolkit.Mvvm.ComponentModel;
+using MDpad.App.Preview;
 using MDpad.App.Services;
 using MDpad.Core.Files;
 using MDpad.Core.Markdown;
@@ -100,6 +101,20 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial ParsedDocument? Parsed { get; private set; }
 
+    /// <summary>
+    /// The user allowed this tab's remote images (the info bar's Load images, or the setting while it was on). For
+    /// the session only: not persisted.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool RemoteImagesAllowed { get; set; }
+
+    /// <summary>The number of distinct remote image URLs in <see cref="Parsed"/>.</summary>
+    [ObservableProperty]
+    public partial int RemoteImageCount { get; private set; }
+
+    /// <summary>The distinct remote image URLs in <see cref="Parsed"/>.</summary>
+    internal IReadOnlySet<string> RemoteImageUrls { get; private set; } = new HashSet<string>();
+
     /// <summary>A heading anchor the preview should scroll to once it shows this document (set when a link in
     /// another document points here); the view clears it after scrolling.</summary>
     [ObservableProperty]
@@ -112,6 +127,21 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     /// <summary>1-based caret column, kept up to date by the view.</summary>
     [ObservableProperty]
     public partial int CaretColumn { get; set; } = 1;
+
+    partial void OnParsedChanged(ParsedDocument? value)
+    {
+        var urls = new HashSet<string>(StringComparer.Ordinal);
+        if (value is not null)
+        {
+            foreach (var block in value.Ast)
+            {
+                RemoteImageService.CollectUrls(block, urls);
+            }
+        }
+
+        RemoteImageUrls = urls;
+        RemoteImageCount = urls.Count;
+    }
 
     public static DocumentViewModel CreateNew(DocumentServices services) =>
         new(services, ViewMode.Edit, $"Untitled-{Interlocked.Increment(ref s_untitledCounter)}");

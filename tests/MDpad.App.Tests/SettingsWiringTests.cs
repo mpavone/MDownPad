@@ -193,6 +193,25 @@ public sealed class SettingsWiringTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void LoadRemoteImagesChange_IsPersisted()
+    {
+        var (window, vm) = ShowWindow();
+        var item = window.FindControl<MenuItem>("LoadRemoteImagesItem")!;
+        Assert.False(item.IsChecked);
+
+        vm.LoadRemoteImages = true;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(_services.Settings.LoadRemoteImages);
+        Assert.True(item.IsChecked);
+        Assert.True(Reload().LoadRemoteImages);
+
+        vm.LoadRemoteImages = false;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(Reload().LoadRemoteImages);
+    }
+
+    [AvaloniaFact]
     public void ScrollSyncChange_SyncsOpenViews()
     {
         _services.Settings.ScrollSync = ScrollSyncMode.Off;

@@ -32,6 +32,7 @@ public sealed partial class PreviewPanel : UserControl
     private ParsedDocument? _document;
     private string? _documentPath;
     private Action<LinkTarget>? _onLinkActivated;
+    private bool _remoteImagesAllowed;
 
     /// <summary>The context placeholders are rendered with (the latest document's source and callback).</summary>
     private RenderContext? _renderContext;
@@ -143,6 +144,7 @@ public sealed partial class PreviewPanel : UserControl
         _document = null;
         _documentPath = null;
         _onLinkActivated = null;
+        _remoteImagesAllowed = false;
         _renderContext = null;
         _pendingCount = 0;
         _pendingAnchor = null;
@@ -154,8 +156,8 @@ public sealed partial class PreviewPanel : UserControl
     /// Shows <paramref name="doc"/>. A block already shown keeps its control (matched in order) when both its key
     /// (type + source hash) and its <see cref="BlockSignature"/> (what it takes from the rest of the document:
     /// heading ids, resolved links, footnote numbers) are unchanged; every other block is rendered. Everything is
-    /// rebuilt when the document path changes (relative links and images depend on it) or the link callback
-    /// changes (rendered links hold it). More than <see cref="ProgressiveThreshold"/> new blocks are rendered
+    /// rebuilt when the document path changes (relative links and images depend on it), the link callback
+    /// changes (rendered links hold it) or remote images become allowed or not. More than <see cref="ProgressiveThreshold"/> new blocks are rendered
     /// progressively (see the class summary); a newer Update supersedes that work. Never throws: a block that
     /// fails to render shows an error box.
     /// </summary>
@@ -269,7 +271,8 @@ public sealed partial class PreviewPanel : UserControl
     private void UpdateCore(ParsedDocument doc, RenderContext ctx)
     {
         var rebuild = _document is null || !string.Equals(_documentPath, ctx.DocumentPath, StringComparison.Ordinal)
-                      || !ReferenceEquals(_onLinkActivated, ctx.OnLinkActivated);
+                      || !ReferenceEquals(_onLinkActivated, ctx.OnLinkActivated)
+                      || _remoteImagesAllowed != ctx.RemoteImagesAllowed;
 
         var reusable = new Dictionary<string, Queue<RenderedBlock>>(StringComparer.Ordinal);
         if (!rebuild)
@@ -292,7 +295,7 @@ public sealed partial class PreviewPanel : UserControl
         var fresh = new List<int>();
         for (var i = 0; i < doc.Ast.Count; i++)
         {
-            var key = i < doc.Blocks.Count ? doc.Blocks[i].Key + "\n" + BlockSignature.Compute(doc.Ast[i]) : null;
+            var key = i < doc.Blocks.Count ? doc.Blocks[i].Key + "\n" + BlockSignature.Compute(doc.Ast[i], ctx) : null;
             if (key is not null && reusable.TryGetValue(key, out var queue) && queue.TryDequeue(out var reused))
             {
                 // A placeholder renders from the latest AST, whose spans match the latest source.
@@ -327,6 +330,7 @@ public sealed partial class PreviewPanel : UserControl
         _document = doc;
         _documentPath = ctx.DocumentPath;
         _onLinkActivated = ctx.OnLinkActivated;
+        _remoteImagesAllowed = ctx.RemoteImagesAllowed;
         _renderContext = ctx with { Source = doc.Source };
         _generation++;
         _cursor = 0;

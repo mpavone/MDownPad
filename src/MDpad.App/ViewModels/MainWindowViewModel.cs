@@ -82,6 +82,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         set => ChangeSetting(_workspace.Settings.WordWrap != value, () => _workspace.Settings.WordWrap = value);
     }
 
+    public bool LoadRemoteImages
+    {
+        get => _workspace.Settings.LoadRemoteImages;
+        set => ChangeSetting(
+            _workspace.Settings.LoadRemoteImages != value, () => _workspace.Settings.LoadRemoteImages = value);
+    }
+
     public ThemePreference Theme
     {
         get => _workspace.Settings.Theme;
@@ -285,6 +292,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     internal void OnSettingsChanged()
     {
         OnPropertyChanged(nameof(WordWrap));
+        OnPropertyChanged(nameof(LoadRemoteImages));
         OnPropertyChanged(nameof(Theme));
         OnPropertyChanged(nameof(ScrollSync));
         OnPropertyChanged(nameof(IsScrollSyncOn));
