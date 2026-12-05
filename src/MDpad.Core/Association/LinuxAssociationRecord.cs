@@ -20,6 +20,12 @@ public sealed class MimeEntrySnapshot
     public string MimeType { get; set; } = "";
 
     public string? PreviousValue { get; set; }
+
+    /// <summary>
+    /// Whether the list file existed before the first enable. When false, Disable deletes the file once only
+    /// empty sections are left. Defaults to true, so a record without the field never causes a delete.
+    /// </summary>
+    public bool ListFileExisted { get; set; } = true;
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

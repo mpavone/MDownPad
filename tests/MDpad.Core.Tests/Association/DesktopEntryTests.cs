@@ -11,8 +11,22 @@ public sealed class DesktopEntryTests
     {
         var text = DesktopEntry.Build(OddPath);
 
-        Assert.Contains("Exec=\"/opt/My \\\"Apps\\\"/\\$x/50%%/mdpad\" %F\n", text);
+        // Two levels: the Exec quoting rule (\" \$), then the string-value rule doubles every backslash.
+        Assert.Contains("Exec=\"/opt/My \\\\\"Apps\\\\\"/\\\\$x/50%%/mdpad\" %F\n", text);
         Assert.Equal(OddPath, DesktopEntry.ReadExecPath(text));
+    }
+
+    [Fact]
+    public void QuoteExec_ExactBytes_BacktickAndBackslash() =>
+        Assert.Equal("\"/a\\\\`b\\\\\\\\c\"", DesktopEntry.QuoteExec("/a`b\\c"));
+
+    [Fact]
+    public void ReadExecPath_AppliesStringUnescapeFirst()
+    {
+        // \s is a string-value escape for a space (inside quotes it stays in the path);
+        // \\\\ becomes \\ at the string level, then the quoting rule leaves \.
+        Assert.Equal("/my apps/mdpad", DesktopEntry.ReadExecPath("[Desktop Entry]\nExec=\"/my\\sapps/mdpad\" %F\n"));
+        Assert.Equal("/a\\b", DesktopEntry.ReadExecPath("[Desktop Entry]\nExec=\"/a\\\\\\\\b\" %F\n"));
     }
 
     [Theory]

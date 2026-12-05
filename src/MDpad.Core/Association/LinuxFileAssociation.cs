@@ -73,10 +73,13 @@ public sealed class LinuxFileAssociation(
     {
         var createdIcon = false;
         var createdDesktop = false;
+        Dictionary<string, byte[]?>? listBytes = null;
         try
         {
             // 1. Snapshot the user's own entries; a record from an earlier enable keeps its original values.
+            // The raw bytes (null = absent) let a failed enable put every list file back as it was.
             var lists = ListFiles();
+            listBytes = lists.ToDictionary(l => l, l => File.Exists(l) ? File.ReadAllBytes(l) : null);
             var snapshot = ReadRecord()?.Snapshot ?? [];
             foreach (var list in lists)
             {
@@ -94,6 +97,7 @@ public sealed class LinuxFileAssociation(
                         ListFile = list,
                         MimeType = mime,
                         PreviousValue = IsOurs(current) ? null : current,
+                        ListFileExisted = listBytes[list] is not null,
                     });
                 }
             }
@@ -138,6 +142,11 @@ public sealed class LinuxFileAssociation(
         }
         catch (Exception e)
         {
+            if (listBytes is not null)
+            {
+                RestoreLists(listBytes);
+            }
+
             if (createdDesktop)
             {
                 TryDelete(DesktopFilePath);
@@ -195,7 +204,17 @@ public sealed class LinuxFileAssociation(
                     parsed.RemoveDesktopId(MimeAppsList.AddedSection, mime, DesktopEntry.DesktopId);
                 }
 
-                WriteListIfChanged(list, text, parsed.ToString(), bom);
+                var after = parsed.ToString();
+                var createdByUs = snapshot.Any(s => s.ListFile == list)
+                                  && snapshot.Where(s => s.ListFile == list).All(s => !s.ListFileExisted);
+                if (createdByUs && OnlyEmptySections(after))
+                {
+                    File.Delete(list);
+                }
+                else
+                {
+                    WriteListIfChanged(list, text, after, bom);
+                }
             }
 
             DeleteIfExists(DesktopFilePath);
@@ -247,6 +266,33 @@ public sealed class LinuxFileAssociation(
     private static bool IsOurs(string? value) =>
         value is not null
         && value.Split(';', StringSplitOptions.TrimEntries).FirstOrDefault() == DesktopEntry.DesktopId;
+
+    // Nothing but blank lines and section headers, e.g. what xdg-mime leaves once our entries are removed.
+    private static bool OnlyEmptySections(string text) =>
+        text.Split('\n').Select(l => l.Trim()).All(l => l.Length == 0 || (l.StartsWith('[') && l.EndsWith(']')));
+
+    // Best effort: puts each list file back to its bytes before this enable, or deletes it if it was absent.
+    private static void RestoreLists(Dictionary<string, byte[]?> listBytes)
+    {
+        foreach (var (path, before) in listBytes)
+        {
+            try
+            {
+                if (before is null)
+                {
+                    DeleteIfExists(path);
+                }
+                else if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(before))
+                {
+                    File.WriteAllBytes(path, before);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Nothing more can be done; the enable is reported as failed.
+            }
+        }
+    }
 
     private static bool IsListFileName(string path) =>
         Path.IsPathFullyQualified(path) && Path.GetFileName(path).EndsWith(MainListName, StringComparison.Ordinal);

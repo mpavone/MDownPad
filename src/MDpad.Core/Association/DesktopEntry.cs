@@ -12,8 +12,9 @@ public static class DesktopEntry
     public const string IconName = "io.github.mdpad.MDpad";
 
     /// <summary>
-    /// Quotes <paramref name="exePath"/> as an Exec argument: wrapped in double quotes, with <c>"</c>, <c>`</c>,
-    /// <c>$</c> and <c>\</c> backslash-escaped and <c>%</c> doubled.
+    /// Encodes <paramref name="exePath"/> as it appears in the file's Exec value. Two levels apply, per the
+    /// Desktop Entry spec: the Exec quoting rule (double quotes, with <c>"</c>, <c>`</c>, <c>$</c> and <c>\</c>
+    /// backslash-escaped), then the string-value rule (every backslash doubled). <c>%</c> is doubled.
     /// </summary>
     public static string QuoteExec(string exePath)
     {
@@ -22,8 +23,11 @@ public static class DesktopEntry
         {
             switch (c)
             {
-                case '"' or '`' or '$' or '\\':
-                    builder.Append('\\').Append(c);
+                case '"' or '`' or '$':
+                    builder.Append(@"\\").Append(c);
+                    break;
+                case '\\':
+                    builder.Append(@"\\\\");
                     break;
                 case '%':
                     builder.Append("%%");
@@ -60,7 +64,7 @@ public static class DesktopEntry
             return null;
         }
 
-        var value = line["Exec=".Length..].Trim();
+        var value = UnescapeString(line["Exec=".Length..].Trim());
         if (value.Length == 0)
         {
             return null;
@@ -100,6 +104,33 @@ public static class DesktopEntry
 
         var path = token.ToString().Replace("%%", "%", StringComparison.Ordinal);
         return path.Length == 0 ? null : path;
+    }
+
+    // String-value escapes: \s, \n, \t, \r and \\. Unknown escapes are kept as written.
+    private static string UnescapeString(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] != '\\' || i + 1 == value.Length)
+            {
+                builder.Append(value[i]);
+                continue;
+            }
+
+            var next = value[++i];
+            switch (next)
+            {
+                case 's': builder.Append(' '); break;
+                case 'n': builder.Append('\n'); break;
+                case 't': builder.Append('\t'); break;
+                case 'r': builder.Append('\r'); break;
+                case '\\': builder.Append('\\'); break;
+                default: builder.Append('\\').Append(next); break;
+            }
+        }
+
+        return builder.ToString();
     }
 }
 

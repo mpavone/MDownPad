@@ -151,17 +151,76 @@ public sealed class LinuxFileAssociationTests : IDisposable
         Assert.Equal(AssociationState.Off, Create().GetStatus().State);
     }
 
-    [Fact]
-    public void Enable_RecordUnwritable_RemovesCreatedFilesOnly()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Enable_RecordUnwritable_RemovesCreatedFilesAndRestoresLists(bool listExisted)
     {
+        var gnome = Path.Combine(ConfigHome, "gnome-mimeapps.list");
+        var gnomeBytes = Encoding.UTF8.GetBytes("[Default Applications]\ntext/markdown=x.desktop\n");
+        File.WriteAllBytes(gnome, gnomeBytes);
+        var mainBytes = Encoding.UTF8.GetBytes("# mine\n[Default Applications]\ntext/markdown=gedit.desktop\n");
+        if (listExisted)
+        {
+            File.WriteAllBytes(MimeApps, mainBytes);
+        }
+
         // A directory where the record file should go makes only the last step fail.
         Directory.CreateDirectory(RecordFile);
 
-        var result = Create().Enable();
+        var result = Create(ExeA, "GNOME").Enable();
 
         Assert.Equal(AssociationOutcome.Failed, result.Outcome);
         Assert.False(File.Exists(DesktopFile));
         Assert.False(File.Exists(IconFile));
+        Assert.Equal(gnomeBytes, File.ReadAllBytes(gnome));
+        if (listExisted)
+        {
+            Assert.Equal(mainBytes, File.ReadAllBytes(MimeApps));
+        }
+        else
+        {
+            Assert.False(File.Exists(MimeApps));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Disable_ListCreatedByEnable_IsDeleted(bool hasXdgMime)
+    {
+        if (!hasXdgMime)
+        {
+            _existing.Remove(XdgMime);
+        }
+
+        Create().Enable();
+        Assert.True(File.Exists(MimeApps));
+
+        Assert.Equal(AssociationOutcome.Disabled, Create().Disable().Outcome);
+        Assert.False(File.Exists(MimeApps));
+    }
+
+    [Fact]
+    public void Disable_ListCreatedByEnable_KeptWhenUserAddedEntries()
+    {
+        Create().Enable();
+        File.AppendAllText(MimeApps, "image/png=viewer.desktop\n");
+
+        Create().Disable();
+
+        Assert.Equal("viewer.desktop", DefaultIn(MimeApps, "image/png"));
+    }
+
+    [Fact]
+    public void ReEnable_KeepsListExistedFlag()
+    {
+        Create(ExeA).Enable();
+        Create(ExeB).Enable();
+
+        Create(ExeB).Disable();
+
+        Assert.False(File.Exists(MimeApps));
     }
 
     [Fact]

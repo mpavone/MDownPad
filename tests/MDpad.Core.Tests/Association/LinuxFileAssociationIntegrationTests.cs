@@ -2,7 +2,12 @@ using MDpad.Core.Association;
 
 namespace MDpad.Core.Tests.Association;
 
-/// <summary>Runs the real <c>xdg-mime</c> against temporary XDG homes; never touches the user's desktop.</summary>
+/// <summary>
+/// Runs the real <c>xdg-mime</c> against temporary XDG homes. Every helper run goes through
+/// <see cref="IsolatingRunner"/>, which also points HOME, the cache and the system XDG dirs at temp
+/// directories and forces the generic desktop with no session bus, so no desktop-specific tool
+/// (kbuildsycoca, qtxdg-mat, gio) can reach the user's real files or session.
+/// </summary>
 public sealed class LinuxFileAssociationIntegrationTests : IDisposable
 {
     private const string XdgMime = "/usr/bin/xdg-mime";
@@ -37,7 +42,7 @@ public sealed class LinuxFileAssociationIntegrationTests : IDisposable
                                 "[Added Associations]\ntext/plain=gedit.desktop;\n";
         File.WriteAllText(mimeApps, original);
 
-        var runner = new ProcessRunner();
+        var runner = new IsolatingRunner(new ProcessRunner(), _root);
         var association = new LinuxFileAssociation(
             Exe, new LinuxDesktopPaths(DataHome, ConfigHome, [], "/usr/bin:/bin"), runner,
             p => p == Exe || File.Exists(p), () => [1, 2, 3]);
@@ -51,10 +56,48 @@ public sealed class LinuxFileAssociationIntegrationTests : IDisposable
         Assert.False(File.Exists(Path.Combine(DataHome, "applications", DesktopEntry.DesktopId)));
     }
 
-    private string Query(ProcessRunner runner) =>
+    private string Query(IProcessRunner runner) =>
         runner.Run(
             XdgMime,
             ["query", "default", "text/markdown"],
             new Dictionary<string, string> { ["XDG_DATA_HOME"] = DataHome, ["XDG_CONFIG_HOME"] = ConfigHome },
             TimeSpan.FromSeconds(10)).StandardOutput.Trim();
+
+    /// <summary>Adds a generic, temp-only environment on top of the overrides the association passes.</summary>
+    private sealed class IsolatingRunner(IProcessRunner inner, string root) : IProcessRunner
+    {
+        public ProcessResult Run(
+            string fileName,
+            IReadOnlyList<string> arguments,
+            IReadOnlyDictionary<string, string>? environment,
+            TimeSpan timeout)
+        {
+            var env = new Dictionary<string, string>
+            {
+                ["HOME"] = Dir("home"),
+                ["XDG_CACHE_HOME"] = Dir("cache"),
+                ["XDG_CONFIG_DIRS"] = Dir("etc-xdg"),
+                ["XDG_DATA_DIRS"] = Dir("usr-share"),
+                ["XDG_CURRENT_DESKTOP"] = "X-Generic",
+                ["KDE_SESSION_VERSION"] = string.Empty,
+                ["KDE_FULL_SESSION"] = string.Empty,
+                ["GNOME_DESKTOP_SESSION_ID"] = string.Empty,
+                ["DESKTOP_SESSION"] = string.Empty,
+                ["DBUS_SESSION_BUS_ADDRESS"] = string.Empty,
+            };
+            foreach (var (key, value) in environment ?? new Dictionary<string, string>())
+            {
+                env[key] = value;
+            }
+
+            return inner.Run(fileName, arguments, env, timeout);
+        }
+
+        private string Dir(string name)
+        {
+            var path = Path.Combine(root, name);
+            Directory.CreateDirectory(path);
+            return path;
+        }
+    }
 }
