@@ -104,13 +104,21 @@ public sealed partial class FindReplaceViewModel : ObservableObject
 
         _select(match.Start, match.Length);
         var all = TextSearch.FindAll(text, Query, Options);
-        var index = 0;
-        while (index < all.Count && all[index].Start != match.Start)
+        if (all.Count == 0)
         {
-            index++;
+            Status = "No results";
+            return;
         }
 
-        Status = $"{index + 1} of {all.Count}";
+        // The match found from a caret inside a listed match (overlapping matches) is not itself in the list:
+        // count the listed matches before it instead.
+        var before = 0;
+        while (before < all.Count && all[before].Start < match.Start)
+        {
+            before++;
+        }
+
+        Status = $"{Math.Min(before + 1, all.Count)} of {all.Count}";
     }
 
     /// <summary>Replaces the selected match (if the selection is one) and selects the next match.</summary>

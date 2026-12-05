@@ -28,6 +28,8 @@ public sealed class FindReplaceTests
 
         public (int Start, int Length) Selection { get; private set; }
 
+        public void Select(int start, int length) => Selection = (start, length);
+
         public FindReplaceViewModel Vm { get; }
     }
 
@@ -195,6 +197,67 @@ public sealed class FindReplaceTests
     }
 
     [Fact]
+    public void Status_NeverExceedsTotal_WhenFoundMatchOverlapsListedOnes()
+    {
+        var f = new Fixture("aaa");
+        f.Vm.Query = "aa";
+        f.Select(1, 0);
+
+        f.Vm.FindNextCommand.Execute(null);
+
+        Assert.Equal((1, 2), f.Selection);
+        Assert.Equal("1 of 1", f.Vm.Status);
+    }
+
+    [Fact]
+    public void ReplaceAll_RegexLookahead_UsesOriginalText()
+    {
+        var f = new Fixture("aXaXa");
+        f.Vm.UseRegex = true;
+        f.Vm.Query = "a(?=.a)";
+        f.Vm.Replacement = "b";
+        f.Vm.ReplaceAllCommand.Execute(null);
+        Assert.Equal("bXbXa", f.Doc.Text);
+    }
+
+    [Theory]
+    [InlineData("^")]
+    [InlineData("a*")]
+    public void ZeroLengthRegex_DoesNotHangAndReportsSensibly(string query)
+    {
+        var f = new Fixture("baab");
+        f.Vm.UseRegex = true;
+        f.Vm.Query = query;
+        f.Vm.Replacement = "x";
+
+        f.Vm.FindNextCommand.Execute(null);
+        f.Vm.FindPreviousCommand.Execute(null);
+        f.Vm.ReplaceCommand.Execute(null);
+        f.Vm.ReplaceAllCommand.Execute(null);
+
+        Assert.Equal("No results", f.Vm.Status);
+        Assert.Equal(query == "^" ? "baab" : "bxb", f.Doc.Text);
+    }
+
+    [Fact]
+    public void MatchCase_And_WholeWord_ArePassedThrough()
+    {
+        var f = new Fixture("Cat cat concat");
+        f.Vm.Query = "cat";
+        f.Vm.FindNextCommand.Execute(null);
+        Assert.Equal("1 of 3", f.Vm.Status);
+
+        f.Vm.MatchCase = true;
+        f.Vm.FindNextCommand.Execute(null);
+        Assert.Equal("1 of 2", f.Vm.Status);
+
+        f.Vm.WholeWord = true;
+        f.Vm.FindNextCommand.Execute(null);
+        Assert.Equal("1 of 1", f.Vm.Status);
+        Assert.Equal((4, 3), f.Selection);
+    }
+
+    [Fact]
     public void Close_RaisesCloseRequested()
     {
         var f = new Fixture("");
@@ -293,5 +356,56 @@ public sealed class FindReplaceTests
         Assert.Equal(3, f.View.Editor.SelectionStart);
         f.Window.KeyPress(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, null);
         Assert.Equal(0, f.View.Editor.SelectionStart);
+    }
+
+    [AvaloniaFact]
+    public void CtrlF_AfterCtrlH_HidesReplaceRow()
+    {
+        using var f = new ViewFixture("hello", ViewMode.Edit);
+        f.View.Editor.TextArea.Focus();
+        f.Window.KeyPressQwerty(PhysicalKey.H, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(f.View.FindBar.ReplaceRow.IsVisible);
+
+        f.Window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(f.View.FindBar.ReplaceRow.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void CtrlF_PrefillsSelection_EscapedInRegexMode()
+    {
+        using var f = new ViewFixture("a.b c", ViewMode.Edit);
+        var bar = (FindReplaceViewModel)f.View.FindBar.DataContext!;
+        f.View.Editor.TextArea.Focus();
+        f.View.Editor.Select(0, 3);
+        f.Window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("a.b", bar.Query);
+
+        bar.UseRegex = true;
+        f.View.Editor.TextArea.Focus();
+        f.View.Editor.Select(0, 3);
+        f.Window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(@"a\.b", bar.Query);
+    }
+
+    [AvaloniaFact]
+    public void SwitchingToPreview_ClosesFindBar()
+    {
+        using var f = new ViewFixture("hello", ViewMode.Edit);
+        f.View.Editor.TextArea.Focus();
+        f.Window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(f.View.FindBar.IsVisible);
+
+        f.Vm.ViewMode = ViewMode.Split;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(f.View.FindBar.IsVisible);
+
+        f.Vm.ViewMode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(f.View.FindBar.IsVisible);
     }
 }

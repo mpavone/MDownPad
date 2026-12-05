@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -210,7 +211,8 @@ public partial class DocumentView : UserControl
             return;
         }
 
-        var command = e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta;
+        var command = e.KeyModifiers == KeyModifiers.Control
+            || (OperatingSystem.IsMacOS() && e.KeyModifiers == KeyModifiers.Meta);
         if (command && e.Key is Key.F or Key.H)
         {
             OpenFind(replace: e.Key == Key.H);
@@ -236,15 +238,12 @@ public partial class DocumentView : UserControl
             _vm.ViewMode = ViewMode.Split;
         }
 
-        if (replace)
-        {
-            _find.IsReplaceVisible = true;
-        }
+        _find.IsReplaceVisible = replace;
 
         var selected = Editor.SelectedText;
         if (selected.Length > 0 && !selected.Contains('\n') && !selected.Contains('\r'))
         {
-            _find.Query = selected;
+            _find.Query = _find.UseRegex ? Regex.Escape(selected) : selected;
         }
 
         FindBar.IsVisible = true;
@@ -272,6 +271,12 @@ public partial class DocumentView : UserControl
         switch (e.PropertyName)
         {
             case nameof(DocumentViewModel.ViewMode):
+                if (_vm?.ViewMode == ViewMode.Preview)
+                {
+                    // Matches are selected in the editor, which Preview hides.
+                    CloseFind();
+                }
+
                 ApplyViewMode();
                 break;
             case nameof(DocumentViewModel.Parsed):
