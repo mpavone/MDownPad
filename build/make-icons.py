@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generates the MDpad application icons (original artwork, standard library only).
 
-Writes src/MDpad.App/Assets/mdpad.png (256x256, Linux window icon) and
-src/MDpad.App/Assets/mdpad.ico (16, 24, 32, 48, 64 px as 32-bit DIB entries, 256 px as a PNG entry).
+Writes src/MDpad.App/Assets/mdpad.png (256x256, Linux window icon),
+src/MDpad.App/Assets/mdpad.ico (16, 24, 32, 48, 64 px as 32-bit DIB entries, 256 px as a PNG entry) and the
+Microsoft Store package logos in build/store/Assets/.
 The design is a blue rounded square with a white "M" and a down arrow. Output is deterministic.
 
 Usage: python3 build/make-icons.py
@@ -13,6 +14,7 @@ import zlib
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "src" / "MDpad.App" / "Assets"
+STORE_ASSETS = Path(__file__).resolve().parent / "store" / "Assets"
 BACKGROUND = (0x2F, 0x6F, 0xB3)
 FOREGROUND = (0xFF, 0xFF, 0xFF)
 SUPERSAMPLE = 4
@@ -76,14 +78,24 @@ def render(size: int) -> list[list[tuple[int, int, int, int]]]:
     return rows
 
 
+def place(icon_size: int, width: int, height: int) -> list[list[tuple[int, int, int, int]]]:
+    """The icon rendered at icon_size, centred on a transparent width x height canvas."""
+    icon = render(icon_size)
+    left, top = (width - icon_size) // 2, (height - icon_size) // 2
+    rows = [[(0, 0, 0, 0)] * width for _ in range(height)]
+    for y, row in enumerate(icon):
+        rows[top + y][left:left + icon_size] = row
+    return rows
+
+
 def png_bytes(rows: list[list[tuple[int, int, int, int]]]) -> bytes:
-    size = len(rows)
+    width, height = len(rows[0]), len(rows)
     raw = b"".join(b"\x00" + bytes(c for pixel in row for c in pixel) for row in rows)
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
 
 
@@ -122,6 +134,23 @@ def main() -> None:
     images.append((256, png_bytes(large)))
     (ASSETS / "mdpad.ico").write_bytes(ico_bytes(images))
     print(f"wrote {ASSETS / 'mdpad.png'} and {ASSETS / 'mdpad.ico'}")
+
+    # Store logos (scale 100). Tiles keep a transparent margin, as Windows recommends; the taskbar/Start icons
+    # (Square44x44 and its target sizes) use the full square.
+    STORE_ASSETS.mkdir(parents=True, exist_ok=True)
+    store = {
+        "StoreLogo.png": render(50),
+        "Square44x44Logo.png": render(44),
+        "Square150x150Logo.png": place(100, 150, 150),
+        "Wide310x150Logo.png": place(100, 310, 150),
+    }
+    for size in (16, 24, 32, 48, 256):
+        image = large if size == 256 else render(size)
+        store[f"Square44x44Logo.targetsize-{size}.png"] = image
+        store[f"Square44x44Logo.targetsize-{size}_altform-unplated.png"] = image
+    for name, rows in store.items():
+        (STORE_ASSETS / name).write_bytes(png_bytes(rows))
+    print(f"wrote {len(store)} Store logos to {STORE_ASSETS}")
 
 
 if __name__ == "__main__":
