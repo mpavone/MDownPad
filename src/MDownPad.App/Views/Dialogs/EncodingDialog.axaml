@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="using:MDownPad.App.Views.Dialogs"
+        x:Class="MDownPad.App.Views.Dialogs.EncodingDialog"
+        x:DataType="dialogs:EncodingDialog"
+        x:CompileBindings="True"
+        Title="Reopen with Encoding"
+        SizeToContent="WidthAndHeight" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" MinWidth="320">
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock Text="Reopen the file with this encoding:" />
+    <ListBox x:Name="ChoiceList" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="dialogs:EncodingChoice">
+          <TextBlock Text="{Binding Name}" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,4,0,0">
+      <Button x:Name="ReopenButton" Content="Reopen" IsDefault="True" />
+      <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" />
+    </StackPanel>
+  </StackPanel>
+</Window>

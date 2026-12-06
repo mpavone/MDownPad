@@ -1,6 +1,6 @@
 ---
 title: Front matter sample
-author: MDpad
+author: MDownPad
 tags: [sample, yaml]
 ---
 

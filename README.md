@@ -1,6 +1,6 @@
-# MDpad
+# MDownPad
 
-MDpad is a small, fast Markdown viewer and editor for Windows and Linux. It is a single executable with
+MDownPad is a small, fast Markdown viewer and editor for Windows and Linux. It is a single executable with
 no installer and nothing else to install: download it, run it, open a `.md` file.
 
 - **Tabs** — one tab per document; several windows if you want them (File → New Window).
@@ -14,7 +14,11 @@ no installer and nothing else to install: download it, run it, open a `.md` file
   are preserved on save; saves are atomic; unsaved changes are never lost without asking.
 - **Comforts** — light/dark theme (or follow the system), zoom, recent files, scroll sync between editor and
   preview (off, editor → preview, or both directions), remembered window size and layout.
-- **Single instance** — opening another file while MDpad is running adds a tab to the running window.
+- **Single instance** — opening another file while MDownPad is running adds a tab to the running window.
+
+> **Formerly MDpad.** Up to version 0.2.0 this app was called MDpad (command `mdpad`). On its first start MDownPad
+> copies MDpad's settings (or a portable `mdpad.settings.json`), so nothing is lost. If you had turned on
+> *Open .md Files with MDpad*, turn it off in MDpad before switching, then turn it on in MDownPad.
 
 ## Download and run
 
@@ -22,10 +26,10 @@ Each release provides one self-contained executable per platform:
 
 | Platform | File |
 | --- | --- |
-| Windows x64 | `mdpad-<version>-win-x64.exe` |
-| Windows ARM64 | `mdpad-<version>-win-arm64.exe` |
-| Linux x64 | `mdpad-<version>-linux-x64.tar.gz` (contains `mdpad-<version>-linux-x64`) |
-| Linux ARM64 | `mdpad-<version>-linux-arm64.tar.gz` (contains `mdpad-<version>-linux-arm64`) |
+| Windows x64 | `mdownpad-<version>-win-x64.exe` |
+| Windows ARM64 | `mdownpad-<version>-win-arm64.exe` |
+| Linux x64 | `mdownpad-<version>-linux-x64.tar.gz` (contains `mdownpad-<version>-linux-x64`) |
+| Linux ARM64 | `mdownpad-<version>-linux-arm64.tar.gz` (contains `mdownpad-<version>-linux-arm64`) |
 
 ### Windows
 
@@ -35,33 +39,33 @@ Double-click the `.exe`. The executable is not signed, so the first time Windows
 ### Linux
 
 ```sh
-tar -xzf mdpad-0.2.0-linux-x64.tar.gz
-chmod +x mdpad-0.2.0-linux-x64     # only needed if the executable bit was lost
-./mdpad-0.2.0-linux-x64 README.md
+tar -xzf mdownpad-0.2.0-linux-x64.tar.gz
+chmod +x mdownpad-0.2.0-linux-x64     # only needed if the executable bit was lost
+./mdownpad-0.2.0-linux-x64 README.md
 ```
 
-MDpad needs an X11 desktop (or Wayland with XWayland) and fontconfig, which every desktop distribution ships.
+MDownPad needs an X11 desktop (or Wayland with XWayland) and fontconfig, which every desktop distribution ships.
 It draws with software rendering, so no OpenGL driver is used (this keeps memory use low).
 On first start the executable unpacks its native libraries into `~/.net/` (standard .NET single-file behavior).
 
 ### Command line
 
 ```sh
-mdpad notes.md todo.md      # opens one tab per file
+mdownpad notes.md todo.md      # opens one tab per file
 ```
 
-If MDpad is already running, the files open as tabs in its most recently used window.
+If MDownPad is already running, the files open as tabs in its most recently used window.
 
 ### Console mode
 
-MDpad can also print Markdown formatted in the terminal, without opening a window:
+MDownPad can also print Markdown formatted in the terminal, without opening a window:
 
 ```sh
-mdpad -mode cmd README.md          # print one or more files
-cat notes.md | mdpad               # Markdown piped into standard input is printed
-mdpad -mode cmd < notes.md         # same, from a redirected file
-mdpad -mode gui notes.md           # always open the window
-mdpad --help                       # explain the parameters (also -h, -?, /?)
+mdownpad -mode cmd README.md          # print one or more files
+cat notes.md | mdownpad               # Markdown piped into standard input is printed
+mdownpad -mode cmd < notes.md         # same, from a redirected file
+mdownpad -mode gui notes.md           # always open the window
+mdownpad --help                       # explain the parameters (also -h, -?, /?)
 ```
 
 - Headings, lists, task lists, quotes, code blocks, tables and links are laid out to the terminal width, with
@@ -71,8 +75,8 @@ mdpad --help                       # explain the parameters (also -h, -?, /?)
 - Piped input switches to console mode only when no file is named; `-mode cmd` and `-mode gui` always decide.
 - `--help` lists every parameter and wins over the other options (except after `--`).
 - Exit codes: `0` printed, `1` a file could not be read, `2` wrong command line.
-- Windows: `mdpad.exe` is a windowed program, so a shell does not wait for it. The text appears in the console
-  that started it, but the prompt is printed before it. Piping into `more` (`mdpad -mode cmd notes.md | more`)
+- Windows: `mdownpad.exe` is a windowed program, so a shell does not wait for it. The text appears in the console
+  that started it, but the prompt is printed before it. Piping into `more` (`mdownpad -mode cmd notes.md | more`)
   keeps them in order.
 
 ## Portable mode and settings
@@ -81,16 +85,16 @@ Settings (theme, zoom, scroll sync, word wrap, remote-image loading, recent file
 
 | Mode | Location |
 | --- | --- |
-| Portable | `mdpad.settings.json` next to the executable — used whenever that file exists |
-| Windows | `%APPDATA%\MDpad\settings.json` |
-| Linux | `$XDG_CONFIG_HOME/mdpad/settings.json`, by default `~/.config/mdpad/settings.json` |
+| Portable | `mdownpad.settings.json` next to the executable — used whenever that file exists |
+| Windows | `%APPDATA%\MDownPad\settings.json` |
+| Linux | `$XDG_CONFIG_HOME/mdownpad/settings.json`, by default `~/.config/mdownpad/settings.json` |
 
-To make a copy portable (for example on a USB stick), create an empty file named `mdpad.settings.json` next to the
-executable; MDpad writes its settings there from then on. A corrupt or unreadable settings file is ignored and
+To make a copy portable (for example on a USB stick), create an empty file named `mdownpad.settings.json` next to the
+executable; MDownPad writes its settings there from then on. A corrupt or unreadable settings file is ignored and
 defaults are used.
 
-If MDpad crashes, it offers to save unsaved documents and writes a `crash-*.log` file to
-`%LOCALAPPDATA%\MDpad\Cache\` (Windows) or `$XDG_CACHE_HOME/mdpad/`, by default `~/.cache/mdpad/` (Linux).
+If MDownPad crashes, it offers to save unsaved documents and writes a `crash-*.log` file to
+`%LOCALAPPDATA%\MDownPad\Cache\` (Windows) or `$XDG_CACHE_HOME/mdownpad/`, by default `~/.cache/mdownpad/` (Linux).
 
 ## Keyboard shortcuts
 
@@ -121,20 +125,20 @@ If MDpad crashes, it offers to save unsaved documents and writes a `crash-*.log`
 Edit → Copy Rendered Text copies the whole rendered document as plain text. Text in the preview can be selected
 and copied within a single block (paragraph, heading, list item, table cell, code block).
 
-## Associating `.md` files with MDpad
+## Associating `.md` files with MDownPad
 
-MDpad can make itself the app that opens `.md` files on double-click. The setting is per user (no administrator
-rights needed) and is turned on and off from **File → Open .md Files with MDpad**.
+MDownPad can make itself the app that opens `.md` files on double-click. The setting is per user (no administrator
+rights needed) and is turned on and off from **File → Open .md Files with MDownPad**.
 
 - **Linux:** the menu item does everything automatically. It adds a launcher
-  (`io.github.mdpad.MDpad.desktop`) and makes it the default for Markdown.
-- **Windows:** the menu item registers MDpad for the current user. If Windows still needs your confirmation,
-  MDpad opens Windows' default-apps page or the **Open with** dialog once: choose MDpad and select **Always**.
-- **Turning it off:** on Linux, the app that was the default before is restored. On Windows, MDpad's
+  (`io.github.mdownpad.MDownPad.desktop`) and makes it the default for Markdown.
+- **Windows:** the menu item registers MDownPad for the current user. If Windows still needs your confirmation,
+  MDownPad opens Windows' default-apps page or the **Open with** dialog once: choose MDownPad and select **Always**.
+- **Turning it off:** on Linux, the app that was the default before is restored. On Windows, MDownPad's
   registration is removed and Windows asks which app to use the next time you open a `.md` file.
-- **If you pick another app later**, MDpad leaves your choice alone until you click the menu item again.
-- **Moving the executable:** start MDpad once from the new place and it re-points its own registration.
-- The option is greyed out when MDpad runs from `dotnet run`, because there is no executable to register.
+- **If you pick another app later**, MDownPad leaves your choice alone until you click the menu item again.
+- **Moving the executable:** start MDownPad once from the new place and it re-points its own registration.
+- The option is greyed out when MDownPad runs from `dotnet run`, because there is no executable to register.
 
 ### Manual association (fallback)
 
@@ -143,44 +147,44 @@ Turning the menu option off does not remove an association you made by hand.
 
 #### On Windows
 
-1. Put the executable somewhere permanent, for example `C:\Tools\MDpad\mdpad.exe`.
+1. Put the executable somewhere permanent, for example `C:\Tools\MDownPad\mdownpad.exe`.
 2. Right-click a `.md` file → **Open with** → **Choose another app**.
-3. Choose **More apps** → **Look for another app on this PC**, select the MDpad executable.
+3. Choose **More apps** → **Look for another app on this PC**, select the MDownPad executable.
 4. Tick **Always use this app to open .md files** (or click **Always**).
 
 #### On Linux
 
-Put the executable somewhere permanent, for example `~/.local/bin/mdpad`, then create
-`~/.local/share/applications/mdpad-manual.desktop`:
+Put the executable somewhere permanent, for example `~/.local/bin/mdownpad`, then create
+`~/.local/share/applications/mdownpad-manual.desktop`:
 
 ```ini
 [Desktop Entry]
 Type=Application
-Name=MDpad
+Name=MDownPad
 Comment=Markdown viewer and editor
-Exec=/home/you/.local/bin/mdpad %F
+Exec=/home/you/.local/bin/mdownpad %F
 Terminal=false
 Categories=Utility;TextEditor;
 MimeType=text/markdown;text/x-markdown;
 ```
 
-Replace `/home/you` with your home directory (`Exec` needs an absolute path). Then make MDpad the default
+Replace `/home/you` with your home directory (`Exec` needs an absolute path). Then make MDownPad the default
 application for Markdown and refresh the desktop database:
 
 ```sh
-xdg-mime default mdpad-manual.desktop text/markdown
-xdg-mime default mdpad-manual.desktop text/x-markdown
+xdg-mime default mdownpad-manual.desktop text/markdown
+xdg-mime default mdownpad-manual.desktop text/x-markdown
 update-desktop-database ~/.local/share/applications
 ```
 
-To give the launcher an icon, copy `src/MDpad.App/Assets/mdpad.png` from this repository to
-`~/.local/share/icons/mdpad.png` and add `Icon=mdpad` (or the absolute path to the PNG) to the `.desktop` file.
+To give the launcher an icon, copy `src/MDownPad.App/Assets/mdownpad.png` from this repository to
+`~/.local/share/icons/mdownpad.png` and add `Icon=mdownpad` (or the absolute path to the PNG) to the `.desktop` file.
 
 ## Supported Markdown
 
 Headings, paragraphs and line breaks, emphasis (including strikethrough, sub/superscript, inserted and marked
 text), inline code, links (web and mail links open in the browser/mail client, links to other `.md` files open in
-MDpad, `#anchor` links scroll to the heading), bullet/ordered/nested lists, task lists (display only), block quotes,
+MDownPad, `#anchor` links scroll to the heading), bullet/ordered/nested lists, task lists (display only), block quotes,
 fenced and indented code blocks (with a language label), pipe tables with column alignment, thematic breaks, local
 images (PNG, JPEG, GIF, BMP, WebP), remote images (on request, see below), footnotes, definition lists, YAML front
 matter, math (`$...$` inline, `$$...$$` display) and syntax highlighting in code blocks.
@@ -194,7 +198,7 @@ Not rendered in the preview window:
 
 ### Remote images
 
-MDpad never downloads an image without your consent. A document with `https://` images shows placeholders and a bar
+MDownPad never downloads an image without your consent. A document with `https://` images shows placeholders and a bar
 with a **Load images** button for that tab. To always load them, turn on View → **Load Remote Images
 Automatically** (setting `LoadRemoteImages`, off by default).
 
@@ -207,7 +211,7 @@ Automatically** (setting `LoadRemoteImages`, off by default).
 
 Fenced code blocks in the preview are coloured by the language in the info string (`cs`, `csharp`, `js`, `ts`, `py`,
 `sh`, `bash`, `yaml`, `json`, `xml`, `html`, `css`, `sql`, `powershell`, `diff`, `c`, `cpp`, `java`, `php`, `vb` and
-their usual aliases). Shell and YAML use definitions written for MDpad; the rest come from AvaloniaEdit. Unknown
+their usual aliases). Shell and YAML use definitions written for MDownPad; the rest come from AvaloniaEdit. Unknown
 languages stay plain. TeX/LaTeX blocks are not coloured: AvaloniaEdit's TeX definition is invalid and cannot be
 loaded. Blocks over 2,000 lines or 100,000 characters stay plain.
 
@@ -238,7 +242,7 @@ feature band). Development happens on Linux; Windows executables are cross-publi
 ```sh
 dotnet build -warnaserror           # warnings are errors
 dotnet test                         # all tests (xunit v3 on Microsoft.Testing.Platform, headless Avalonia)
-dotnet run --project src/MDpad.App -- tests/samples/all-elements.md
+dotnet run --project src/MDownPad.App -- tests/samples/all-elements.md
 ```
 
 Release executables for all four platforms:
@@ -247,15 +251,15 @@ Release executables for all four platforms:
 bash build/publish.sh 0.2.0         # or: pwsh build/publish.ps1 -Version 0.2.0
 ```
 
-This publishes self-contained, trimmed single-file executables to `artifacts/<rid>/mdpad-<version>-<rid>[.exe]`
-(Linux builds are also packed as `artifacts/mdpad-<version>-<rid>.tar.gz` to keep the executable bit). The script
+This publishes self-contained, trimmed single-file executables to `artifacts/<rid>/mdownpad-<version>-<rid>[.exe]`
+(Linux builds are also packed as `artifacts/mdownpad-<version>-<rid>.tar.gz` to keep the executable bit). The script
 fails on any trim warning and if an executable is larger than 60 MB. Set `DOTNET` to choose a specific `dotnet`
 executable.
 
 Other scripts in `build/`:
 
 - `make-large-sample.sh` — generates `tests/samples/large-1mb.md` (about 1 MB, not committed) for performance checks.
-- `make-icons.py` — regenerates the application icons (`src/MDpad.App/Assets/mdpad.ico` and `mdpad.png`) and the
+- `make-icons.py` — regenerates the application icons (`src/MDownPad.App/Assets/mdownpad.ico` and `mdownpad.png`) and the
   Store package logos (`build/store/Assets/`).
 
 Note: Avalonia's build tooling collects anonymous build-time usage data; see the Avalonia documentation for
@@ -266,14 +270,14 @@ details and the `AVALONIA_TELEMETRY_OPTOUT=1` opt-out. The published application
 The same source builds a Microsoft Store edition when `StoreBuild` is set (`dotnet build -p:StoreBuild=true`). It
 differs from the normal edition in only a few ways:
 
-- No *File → Open .md Files with MDpad* item: the package declares `.md`, `.markdown` and `.mdown`, so Windows lists
-  MDpad in *Open with* and *Default apps*.
+- No *File → Open .md Files with MDownPad* item: the package declares `.md`, `.markdown` and `.mdown`, so Windows lists
+  MDownPad in *Open with* and *Default apps*.
 - No console mode: `-mode`, help options and piped input are ignored and the window opens.
-- Its own settings and cache (`%APPDATA%\MDpad Store`, `%LOCALAPPDATA%\MDpad Store\Cache`) and its own
+- Its own settings and cache (`%APPDATA%\MDownPad Store`, `%LOCALAPPDATA%\MDownPad Store\Cache`) and its own
   single-instance channel, so it never shares settings or windows with a normal copy on the same PC. It is never
   portable.
 
-The differences are all behind `AppEdition` (`src/MDpad.Core/AppEdition.cs`), the only code that tests the `STORE`
+The differences are all behind `AppEdition` (`src/MDownPad.Core/AppEdition.cs`), the only code that tests the `STORE`
 constant, so every new feature reaches both editions.
 
 Packaging (`build/store/` holds the manifest template, the logos and `identity.json`):
@@ -284,16 +288,16 @@ pwsh build/publish-store.ps1            # Windows (Windows SDK): layouts, .msix 
 pwsh build/publish-store.ps1 -TestSign  # also a self-signed copy to install locally
 ```
 
-`identity.json` holds placeholder values (`MDpad.Dev`); packages made from them install for testing but cannot be
+`identity.json` holds placeholder values (`MDownPad.Dev`); packages made from them install for testing but cannot be
 uploaded until the values from Partner Center replace them. The package version is the app version plus `.0`.
 
 ## License
 
-MDpad is released under the [MIT License](LICENSE).
+MDownPad is released under the [MIT License](LICENSE).
 
 ## Licenses of bundled components
 
-MDpad's executable bundles the .NET runtime and these packages:
+MDownPad's executable bundles the .NET runtime and these packages:
 
 | Component | License |
 | --- | --- |
@@ -315,8 +319,8 @@ MDpad's executable bundles the .NET runtime and these packages:
 | ANGLE (Avalonia.Angle.Windows.Natives, Windows only) | BSD-3-Clause |
 | [Inter](https://github.com/rsms/inter) font (Avalonia.Fonts.Inter; package MIT) | SIL Open Font License 1.1 |
 
-The full texts of the Mermaid and KaTeX licences are in `src/MDpad.Core/Export/Vendor/LICENSES.txt`; that file
+The full texts of the Mermaid and KaTeX licences are in `src/MDownPad.Core/Export/Vendor/LICENSES.txt`; that file
 contains the MIT texts only. The GUST Font License text is at <http://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt>.
 The KaTeX font licence is stated here from upstream documentation, not from a file in this repository.
 
-The MDpad icon is original artwork generated by `build/make-icons.py`.
+The MDownPad icon is original artwork generated by `build/make-icons.py`.

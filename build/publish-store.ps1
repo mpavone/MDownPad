@@ -1,12 +1,12 @@
-# Builds the MDpad Microsoft Store edition (-p:StoreBuild=true) for win-x64 and win-arm64, lays out one MSIX package
+# Builds the MDownPad Microsoft Store edition (-p:StoreBuild=true) for win-x64 and win-arm64, lays out one MSIX package
 # per architecture, packs them with makeappx and bundles them into the file to upload to Partner Center.
 #
 # Usage: pwsh build/publish-store.ps1 [-Version 0.2.0] [-TestSign] [-SkipPack]
 #   -TestSign  also writes a copy of the bundle signed with a self-signed certificate (subject = publisher), so it
-#              can be installed on this PC; the certificate is exported as artifacts/store/MDpad-test.cer.
+#              can be installed on this PC; the certificate is exported as artifacts/store/MDownPad-test.cer.
 #   -SkipPack  stops after the layouts (works on any OS with PowerShell 7).
-# Output: artifacts/store/layout-<rid>/, MDpad-<version>.0-<arch>.msix, MDpad-<version>.0.msixbundle (unsigned:
-#         the Store signs it), and with -TestSign MDpad-<version>.0-testsigned.msixbundle.
+# Output: artifacts/store/layout-<rid>/, MDownPad-<version>.0-<arch>.msix, MDownPad-<version>.0.msixbundle (unsigned:
+#         the Store signs it), and with -TestSign MDownPad-<version>.0-testsigned.msixbundle.
 # Needs the Windows SDK (makepri.exe, makeappx.exe, signtool.exe) unless -SkipPack is given.
 param(
     [string]$Version = "",
@@ -73,17 +73,17 @@ try {
         $publishDir = Join-Path $out "publish-$rid"
         $layout = Join-Path $out "layout-$rid"
         Write-Host "==> Publishing the Store edition for $rid"
-        & $dotnet publish src/MDpad.App -c Release -r $rid --self-contained `
+        & $dotnet publish src/MDownPad.App -c Release -r $rid --self-contained `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true `
             -p:StoreBuild=true -p:Version=$Version -o $publishDir
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $rid" }
 
-        $exe = Join-Path $publishDir "mdpad.exe"
+        $exe = Join-Path $publishDir "mdownpad.exe"
         $size = (Get-Item $exe).Length
         if ($size -gt $maxBytes) { throw "$exe is $size bytes, above the 60 MB limit" }
 
         New-Item -ItemType Directory -Path $layout | Out-Null
-        Copy-Item $exe (Join-Path $layout "mdpad.exe")
+        Copy-Item $exe (Join-Path $layout "mdownpad.exe")
         Copy-Item -Recurse "build/store/Assets" (Join-Path $layout "Assets")
         $manifest = $template.
             Replace("{{IdentityName}}", (Escape-Xml $identity.IdentityName)).
@@ -127,12 +127,12 @@ try {
         }
 
         foreach ($l in $layouts) {
-            $msix = Join-Path $packages "MDpad-$packageVersion-$($l.Arch).msix"
+            $msix = Join-Path $packages "MDownPad-$packageVersion-$($l.Arch).msix"
             Write-Host "==> Packing $msix"
             Invoke-Tool $makeappx @("pack", "/o", "/d", $l.Path, "/p", $msix)
         }
 
-        $bundle = Join-Path $out "MDpad-$packageVersion.msixbundle"
+        $bundle = Join-Path $out "MDownPad-$packageVersion.msixbundle"
         Write-Host "==> Bundling $bundle"
         Invoke-Tool $makeappx @("bundle", "/o", "/bv", $packageVersion, "/d", $packages, "/p", $bundle)
 
@@ -144,13 +144,13 @@ try {
             if (-not $cert) {
                 Write-Host "==> Creating a self-signed test certificate for $($identity.Publisher)"
                 $cert = New-SelfSignedCertificate -Type Custom -Subject $identity.Publisher -KeyUsage DigitalSignature `
-                    -FriendlyName "MDpad test signing" -CertStoreLocation "Cert:\CurrentUser\My" `
+                    -FriendlyName "MDownPad test signing" -CertStoreLocation "Cert:\CurrentUser\My" `
                     -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
             }
-            $cer = Join-Path $out "MDpad-test.cer"
+            $cer = Join-Path $out "MDownPad-test.cer"
             Export-Certificate -Cert $cert -FilePath $cer | Out-Null
 
-            $signedBundle = Join-Path $out "MDpad-$packageVersion-testsigned.msixbundle"
+            $signedBundle = Join-Path $out "MDownPad-$packageVersion-testsigned.msixbundle"
             Copy-Item $bundle $signedBundle
             Invoke-Tool $signtool @("sign", "/fd", "SHA256", "/sha1", $cert.Thumbprint, $signedBundle)
         }
@@ -166,12 +166,12 @@ try {
     if ($signedBundle) {
         Write-Host ""
         Write-Host "To install the test copy on this PC (once, as administrator, trust the certificate):"
-        Write-Host "  Import-Certificate -FilePath $(Join-Path $out 'MDpad-test.cer') -CertStoreLocation Cert:\LocalMachine\TrustedPeople"
+        Write-Host "  Import-Certificate -FilePath $(Join-Path $out 'MDownPad-test.cer') -CertStoreLocation Cert:\LocalMachine\TrustedPeople"
         Write-Host "then:"
         Write-Host "  Add-AppxPackage $signedBundle"
     }
-    if ($identity.IdentityName -eq "MDpad.Dev") {
-        Write-Warning ("build/store/identity.json has the placeholder identity (MDpad.Dev). Packages made from it can " +
+    if ($identity.IdentityName -eq "MDownPad.Dev") {
+        Write-Warning ("build/store/identity.json has the placeholder identity (MDownPad.Dev). Packages made from it can " +
             "be installed for testing but not uploaded: copy the values from Partner Center first.")
     }
 }

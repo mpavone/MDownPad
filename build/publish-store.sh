@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds the MDpad Microsoft Store edition (-p:StoreBuild=true) for win-x64 and win-arm64 and lays out one MSIX
+# Builds the MDownPad Microsoft Store edition (-p:StoreBuild=true) for win-x64 and win-arm64 and lays out one MSIX
 # package folder per architecture. Packing and bundling need the Windows SDK: run build/publish-store.ps1 on Windows.
 # If a `makemsix` with pack support is on PATH, each layout is also packed into an .msix.
 #
 # Usage: bash build/publish-store.sh [version]     (default: <Version> in Directory.Build.props)
-# Output: artifacts/store/layout-<rid>/ (mdpad.exe, AppxManifest.xml, Assets/)
+# Output: artifacts/store/layout-<rid>/ (mdownpad.exe, AppxManifest.xml, Assets/)
 # Fails if a publish fails (trim warnings are errors), an executable is over 60 MB, or a layout is incomplete.
 set -euo pipefail
 
@@ -64,8 +64,8 @@ logos += [e.text for e in root.iter() if e.tag.endswith("}Logo") and e.text]
 for logo in logos:
     if not (layout / logo.replace("\\", "/")).is_file():
         errors.append(f"missing logo {logo}")
-if not (layout / "mdpad.exe").is_file():
-    errors.append("missing mdpad.exe")
+if not (layout / "mdownpad.exe").is_file():
+    errors.append("missing mdownpad.exe")
 for error in errors:
     print(f"error: {layout}: {error}", file=sys.stderr)
 sys.exit(1 if errors else 0)
@@ -80,11 +80,11 @@ for rid in win-x64 win-arm64; do
     publish_dir="artifacts/store/publish-$rid"
     layout="artifacts/store/layout-$rid"
     echo "==> Publishing the Store edition for $rid"
-    "$dotnet" publish src/MDpad.App -c Release -r "$rid" --self-contained \
+    "$dotnet" publish src/MDownPad.App -c Release -r "$rid" --self-contained \
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true \
         -p:StoreBuild=true -p:Version="$version" -o "$publish_dir"
 
-    exe="$publish_dir/mdpad.exe"
+    exe="$publish_dir/mdownpad.exe"
     size=$(wc -c <"$exe" | tr -d ' ')
     if ((size > max_bytes)); then
         echo "error: $exe is $size bytes, above the 60 MB limit" >&2
@@ -92,7 +92,7 @@ for rid in win-x64 win-arm64; do
     fi
 
     mkdir -p "$layout"
-    cp "$exe" "$layout/mdpad.exe"
+    cp "$exe" "$layout/mdownpad.exe"
     cp -r build/store/Assets "$layout/Assets"
     fill_manifest build/store/AppxManifest.xml "$layout/AppxManifest.xml" \
         "$identity_name" "$publisher" "$publisher_display_name" "$package_version" "$arch"
@@ -101,7 +101,7 @@ for rid in win-x64 win-arm64; do
 
     line="$(LC_ALL=C awk -v r="$rid" -v s="$size" -v f="$layout" 'BEGIN { printf "%-10s %6.1f MB  %s", r, s / 1048576, f }')"
     if command -v makemsix >/dev/null 2>&1; then
-        msix="artifacts/store/MDpad-$package_version-$arch.msix"
+        msix="artifacts/store/MDownPad-$package_version-$arch.msix"
         makemsix pack -d "$layout" -p "$msix"
         line+="  ->  $msix"
     fi
@@ -111,9 +111,9 @@ done
 echo
 echo "Store edition $package_version layouts:"
 printf '  %s\n' "${summary[@]}"
-if [[ "$identity_name" == "MDpad.Dev" ]]; then
+if [[ "$identity_name" == "MDownPad.Dev" ]]; then
     echo
-    echo "warning: build/store/identity.json has the placeholder identity (MDpad.Dev). Packages made from it can be" >&2
+    echo "warning: build/store/identity.json has the placeholder identity (MDownPad.Dev). Packages made from it can be" >&2
     echo "         installed for testing but not uploaded: copy the values from Partner Center first." >&2
 fi
 echo

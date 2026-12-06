@@ -1,4 +1,4 @@
-# MDpad v2 features
+# MDownPad v2 features
 
 ## Remote image
 
@@ -25,7 +25,7 @@ done
 ```
 
 ```yaml
-name: mdpad
+name: mdownpad
 features:
   - math
   - export

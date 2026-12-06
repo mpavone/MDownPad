@@ -1,13 +1,13 @@
-# MDpad Microsoft Store edition — design
+# MDownPad Microsoft Store edition — design
 
 Date: 2026-12-05 · Status: draft for approval
 
 ## 1. Intent
 
-The user wants to publish MDpad on the Microsoft Store, so Windows users can install and update it from the Store.
+The user wants to publish MDownPad on the Microsoft Store, so Windows users can install and update it from the Store.
 The Store edition is the normal app with two features removed:
 
-- **No "Open .md Files with MDpad" menu item.** Inside an MSIX package, writes to `HKCU\Software\Classes` are
+- **No "Open .md Files with MDownPad" menu item.** Inside an MSIX package, writes to `HKCU\Software\Classes` are
   virtualized: they do not affect the rest of Windows.
 - **No console mode.** The user decided this.
 
@@ -19,7 +19,7 @@ branches. After seeing the trade-off, they chose a single branch with a build-ti
 **Goals**
 - Build the Store edition from the same `master` with one switch (`-p:StoreBuild=true`).
 - Ship a Store-ready MSIX bundle for win-x64 and win-arm64, built by one script.
-- Associate `.md` / `.markdown` / `.mdown` the way packaged apps do: declared in the package manifest. MDpad then
+- Associate `.md` / `.markdown` / `.mdown` the way packaged apps do: declared in the package manifest. MDownPad then
   appears in "Open with" and in Default Apps without any menu item.
 - Let the user install and try the package on their own PC before the Store has it. This needs an optional test
   signing step.
@@ -49,7 +49,7 @@ branches. After seeing the trade-off, they chose a single branch with a build-ti
 ### 4.1 Build switch
 - `Directory.Build.props`: when `'$(StoreBuild)' == 'true'`, append `STORE` to `DefineConstants` for every project.
   The default build is unchanged.
-- Store behaviour is plain logic in `MDpad.Core`, unit-tested in the normal test run. `#if STORE` only chooses
+- Store behaviour is plain logic in `MDownPad.Core`, unit-tested in the normal test run. `#if STORE` only chooses
   which logic to call, so the tests need no second build. The repo has no CI. The compile check for
   `StoreBuild=true` is `build/publish-store.sh` itself: it publishes both Windows architectures with trim warnings
   as errors. Run it before each Store release.
@@ -57,7 +57,7 @@ branches. After seeing the trade-off, they chose a single branch with a build-ti
 ### 4.2 Console mode off
 - In `Program.Main`, under `STORE`, the console plan is never used. Stdin is not probed, and `SystemConsole.Run` is
   never called.
-- The `-mode` options are still stripped, so that `mdpad -mode cmd notes.md` opens `notes.md` in the window
+- The `-mode` options are still stripped, so that `mdownpad -mode cmd notes.md` opens `notes.md` in the window
   instead of trying to open files called `-mode` and `cmd`.
 - Arguments that would be a usage error in the normal edition open the window with whatever file arguments remain,
   with no error output.
@@ -72,11 +72,11 @@ branches. After seeing the trade-off, they chose a single branch with a build-ti
 ### 4.4 Other behaviour in a package
 - **Coexistence with the normal edition** (designer's call: keep them apart).
   - On current Windows, MSIX redirects only the AppData files that the package creates new. An existing
-    `%APPDATA%\MDpad\settings.json` from the normal edition would be shared, edited by both editions, and left
+    `%APPDATA%\MDownPad\settings.json` from the normal edition would be shared, edited by both editions, and left
     behind on uninstall.
   - The single-instance pipe name is per user only, so one edition could hand files to the other.
-  - Under `STORE`, the settings folder is `MDpad Store` instead of `MDpad`, the cache folder is
-    `MDpad Store\Cache`, and the pipe name gets a `-store` suffix.
+  - Under `STORE`, the settings folder is `MDownPad Store` instead of `MDownPad`, the cache folder is
+    `MDownPad Store\Cache`, and the pipe name gets a `-store` suffix.
   - Both are plain Core logic, for example an edition parameter on `AppPaths` and on the pipe-name helper, with
     unit tests.
   - Settings are not migrated from the normal edition.
@@ -90,12 +90,12 @@ branches. After seeing the trade-off, they chose a single branch with a build-ti
   name, version, and processor architecture.
   - Full-trust desktop app: `EntryPoint="Windows.FullTrustApplication"`, `rescap:runFullTrust`.
   - `TargetDeviceFamily Windows.Desktop`, minimum 10.0.17763.0.
-  - Display name "MDpad".
+  - Display name "MDownPad".
   - A `uap:FileTypeAssociation` for `.md`, `.markdown`, `.mdown`. The list comes from `MarkdownTypes.Extensions`,
     and a unit test keeps the two in step.
   - No `AppExecutionAlias`: with console mode off there is no command to expose.
 - **Identity values** come from Partner Center once the user reserves the name. Until then the script uses clearly
-  marked placeholder defaults (`MDpad.Dev`, `CN=MDpad-Dev`) and prints a warning that such a package cannot be
+  marked placeholder defaults (`MDownPad.Dev`, `CN=MDownPad-Dev`) and prints a warning that such a package cannot be
   uploaded.
   - The real values are passed as script parameters or kept in `build/store/identity.json`. That file is
     committed: identity values are public, not secrets.
@@ -104,15 +104,15 @@ branches. After seeing the trade-off, they chose a single branch with a build-ti
 - **Logos:**
   - `build/make-icons.py` is extended to also write the Store images: `Square44x44Logo` (with `targetsize-16/24/32/48/256`
     and `altform-unplated` variants), `Square150x150Logo`, `Wide310x150Logo`, `StoreLogo`.
-  - They are written to `build/store/Assets/` and committed, like `mdpad.ico`, so packaging needs no Python.
+  - They are written to `build/store/Assets/` and committed, like `mdownpad.ico`, so packaging needs no Python.
 - **Payload:** the Store executable, published like today (self-contained, single-file, trimmed, under 60 MB),
-  renamed `mdpad.exe`, plus the manifest and the Assets folder.
+  renamed `mdownpad.exe`, plus the manifest and the Assets folder.
 
 ### 4.6 Scripts
 - **`build/publish-store.ps1`** (Windows, Windows SDK required) is the one command that makes the upload file.
   1. Publish win-x64 and win-arm64 with `StoreBuild=true`.
   2. Lay out each package and fill in the manifest.
-  3. Run `makeappx pack` per architecture, then `makeappx bundle` into `artifacts/store/MDpad-<version>.msixbundle`.
+  3. Run `makeappx pack` per architecture, then `makeappx bundle` into `artifacts/store/MDownPad-<version>.msixbundle`.
   4. Optional `-TestSign`: create or reuse a self-signed certificate whose subject equals the publisher, sign with
      `signtool`, and print how to trust the certificate and install the package.
 
@@ -127,7 +127,7 @@ branches. After seeing the trade-off, they chose a single branch with a build-ti
   - what differs from the normal edition;
   - how to test-install;
   - the Partner Center steps: account, reserve the name, copy the identity values, upload the bundle, fill in the
-    listing, add a privacy policy URL (MDpad downloads remote images when the user asks).
+    listing, add a privacy policy URL (MDownPad downloads remote images when the user asks).
 
 ## 5. Left to the builder
 - The exact helper names, and where the `#if STORE` lines sit.

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Needed by [LibraryImport] in the Windows association adapters. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- HTML export assets, decompressed on first use (see Export/VendorAssets.cs and build/vendor.sh). -->
+    <EmbeddedResource Include="Export/export.css" LogicalName="MDownPad.Core.Export.export.css" />
+    <EmbeddedResource Include="Export/Vendor/mermaid.min.js.gz" LogicalName="MDownPad.Core.Export.mermaid.min.js.gz" />
+    <EmbeddedResource Include="Export/Vendor/katex.min.js.gz" LogicalName="MDownPad.Core.Export.katex.min.js.gz" />
+    <EmbeddedResource Include="Export/Vendor/katex.css.gz" LogicalName="MDownPad.Core.Export.katex.css.gz" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MDownPad.Core.Tests" />
+  </ItemGroup>
+</Project>

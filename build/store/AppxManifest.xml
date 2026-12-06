@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  MSIX manifest template of the MDpad Microsoft Store edition. build/publish-store.sh and build/publish-store.ps1 replace
+  MSIX manifest template of the MDownPad Microsoft Store edition. build/publish-store.sh and build/publish-store.ps1 replace
   its placeholder tokens: identity values from build/store/identity.json (as Partner Center gives them), the app version
   plus ".0", and the processor architecture. File types must match MarkdownTypes.Extensions (checked by a test).
 -->
@@ -17,7 +17,7 @@
     ProcessorArchitecture="{{Architecture}}" />
 
   <Properties>
-    <DisplayName>MDpad</DisplayName>
+    <DisplayName>MDownPad</DisplayName>
     <PublisherDisplayName>{{PublisherDisplayName}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -31,9 +31,9 @@
   </Resources>
 
   <Applications>
-    <Application Id="MDpad" Executable="mdpad.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="MDownPad" Executable="mdownpad.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="MDpad"
+        DisplayName="MDownPad"
         Description="Markdown editor and viewer"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the pinned Mermaid and KaTeX releases used by the HTML export, checks their SHA-256 values, inlines the
 # KaTeX woff2 fonts into its CSS as data: URIs, and writes gzipped copies plus LICENSES.txt to
-# src/MDpad.Core/Export/Vendor/. The outputs are committed, so the build itself needs no network.
+# src/MDownPad.Core/Export/Vendor/. The outputs are committed, so the build itself needs no network.
 #
 # Usage: bash build/vendor.sh
 # Needs: curl, sha256sum (or shasum), gzip, perl.
@@ -55,7 +55,7 @@ for font in "${katex_fonts[@]}"; do
 done
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-out="$root/src/MDpad.Core/Export/Vendor"
+out="$root/src/MDownPad.Core/Export/Vendor"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -115,7 +115,7 @@ gzip -9 -n -c "$katex/dist/katex.min.js" > "$out/katex.min.js.gz"
 gzip -9 -n -c "$work/katex.css" > "$out/katex.css.gz"
 
 {
-    echo "Third-party components embedded in MDpad's HTML export"
+    echo "Third-party components embedded in MDownPad's HTML export"
     echo "======================================================"
     echo
     echo "Mermaid $mermaid_version (mermaid.min.js.gz), https://github.com/mermaid-js/mermaid"

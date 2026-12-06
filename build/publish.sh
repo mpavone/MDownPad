@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Publishes MDpad as a self-contained, trimmed single-file executable for every v1 runtime identifier.
+# Publishes MDownPad as a self-contained, trimmed single-file executable for every v1 runtime identifier.
 #
 # Usage: bash build/publish.sh [version]      (default version: 0.2.0)
-# Output: artifacts/<rid>/mdpad-<version>-<rid>[.exe]; Linux builds also artifacts/mdpad-<version>-<rid>.tar.gz.
+# Output: artifacts/<rid>/mdownpad-<version>-<rid>[.exe]; Linux builds also artifacts/mdownpad-<version>-<rid>.tar.gz.
 # Fails if a publish fails (trim warnings are errors) or if an executable is larger than 60 MB.
 set -euo pipefail
 
@@ -26,7 +26,7 @@ for rid in "${rids[@]}"; do
     out="artifacts/$rid"
     rm -rf "$out"
     echo "==> Publishing $rid"
-    "$dotnet" publish src/MDpad.App -c Release -r "$rid" --self-contained \
+    "$dotnet" publish src/MDownPad.App -c Release -r "$rid" --self-contained \
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true \
         -p:Version="$version" -o "$out"
 
@@ -35,11 +35,11 @@ for rid in "${rids[@]}"; do
 
     ext=""
     [[ "$rid" == win-* ]] && ext=".exe"
-    exe="$out/mdpad-$version-$rid$ext"
-    mv "$out/mdpad$ext" "$exe"
+    exe="$out/mdownpad-$version-$rid$ext"
+    mv "$out/mdownpad$ext" "$exe"
 
     if [[ "$rid" == linux-* ]]; then
-        tar -czf "artifacts/mdpad-$version-$rid.tar.gz" -C "$out" "$(basename "$exe")"
+        tar -czf "artifacts/mdownpad-$version-$rid.tar.gz" -C "$out" "$(basename "$exe")"
     fi
 
     size=$(wc -c <"$exe" | tr -d ' ')

@@ -4,8 +4,8 @@ Date: 2026-12-05. Status: implemented on `feature/console-mode`.
 
 ## Intent
 
-The user wants to read a Markdown file formatted in a terminal: `mdpad -mode cmd FILE`, or Markdown passed through
-standard input. MDpad prints it and exits; no window opens. The output is meant for reading by eye, not for scripts.
+The user wants to read a Markdown file formatted in a terminal: `mdownpad -mode cmd FILE`, or Markdown passed through
+standard input. MDownPad prints it and exits; no window opens. The output is meant for reading by eye, not for scripts.
 
 ## Behaviour
 
@@ -37,9 +37,9 @@ standard input. MDpad prints it and exits; no window opens. The output is meant 
   so a file cannot send its own terminal escape sequences.
 - **Several files.** Each file gets a `── name ──` header. A file that cannot be read is reported on standard
   error, the others are still printed, and the exit code is 1. A closed pipe (`| head`) ends quietly with 0.
-- **Windows.** `mdpad.exe` stays a GUI-subsystem program, so double-clicking it never flashes a console.
+- **Windows.** `mdownpad.exe` stays a GUI-subsystem program, so double-clicking it never flashes a console.
   - When an output is a pipe or a file, it is written as UTF-8.
-  - Otherwise MDpad attaches to the parent's console (`AttachConsole`) and writes UTF-16 with `WriteConsoleW`,
+  - Otherwise MDownPad attaches to the parent's console (`AttachConsole`) and writes UTF-16 with `WriteConsoleW`,
     so the code page does not matter. It enables VT processing for colors and restores the console mode on exit.
   - Known limitation: the shell does not wait for a GUI program, so its prompt is printed before the text.
     `| more` avoids it.
@@ -48,14 +48,14 @@ standard input. MDpad prints it and exits; no window opens. The output is meant 
 
 1. **GUI exe attaching to the parent console (chosen).** One executable and no change to packaging; the prompt
    ordering limitation applies on Windows only.
-2. **A second console exe (`mdpad.com` next to `mdpad.exe`, as `devenv.com` does).** The shell would wait properly
+2. **A second console exe (`mdownpad.com` next to `mdownpad.exe`, as `devenv.com` does).** The shell would wait properly
    on Windows. But it doubles what is published and needs a second single-file app. It is kept as a follow-up if
    the prompt ordering bothers in practice.
-3. **Make `mdpad.exe` a console program.** Rejected: every double-click would flash a console window.
+3. **Make `mdownpad.exe` a console program.** Rejected: every double-click would flash a console window.
 
 ## Code
 
-`src/MDpad.Core/Cli/`:
+`src/MDownPad.Core/Cli/`:
 
 - `CommandLine` decides what to run (pure).
 - `TextWrapper` wraps text that contains escapes.
@@ -63,4 +63,4 @@ standard input. MDpad prints it and exits; no window opens. The output is meant 
 - `ConsoleRunner` handles files, standard input, errors and exit codes.
 - `SystemConsole` is the platform layer.
 
-Tests: `tests/MDpad.Core.Tests/Cli/`.
+Tests: `tests/MDownPad.Core.Tests/Cli/`.

@@ -1,7 +1,7 @@
-# Publishes MDpad as a self-contained, trimmed single-file executable for every v1 runtime identifier.
+# Publishes MDownPad as a self-contained, trimmed single-file executable for every v1 runtime identifier.
 #
 # Usage: pwsh build/publish.ps1 [-Version 0.2.0]
-# Output: artifacts/<rid>/mdpad-<version>-<rid>[.exe]; Linux builds also artifacts/mdpad-<version>-<rid>.tar.gz.
+# Output: artifacts/<rid>/mdownpad-<version>-<rid>[.exe]; Linux builds also artifacts/mdownpad-<version>-<rid>.tar.gz.
 # Fails if a publish fails (trim warnings are errors) or if an executable is larger than 60 MB.
 param(
     [string]$Version = "0.2.0"
@@ -30,7 +30,7 @@ try {
         $out = Join-Path "artifacts" $rid
         if (Test-Path $out) { Remove-Item -Recurse -Force $out }
         Write-Host "==> Publishing $rid"
-        & $dotnet publish src/MDpad.App -c Release -r $rid --self-contained `
+        & $dotnet publish src/MDownPad.App -c Release -r $rid --self-contained `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true `
             "-p:Version=$Version" -o $out
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $rid" }
@@ -39,13 +39,13 @@ try {
         Remove-Item -Force (Join-Path $out "*.pdb")
 
         $ext = if ($rid.StartsWith("win-")) { ".exe" } else { "" }
-        $name = "mdpad-$Version-$rid$ext"
+        $name = "mdownpad-$Version-$rid$ext"
         $exe = Join-Path $out $name
-        Move-Item (Join-Path $out "mdpad$ext") $exe
+        Move-Item (Join-Path $out "mdownpad$ext") $exe
 
         if ($rid.StartsWith("linux-")) {
             # tar keeps the executable bit (bsdtar ships with Windows 10 1803 and later).
-            tar -czf (Join-Path "artifacts" "mdpad-$Version-$rid.tar.gz") -C $out $name
+            tar -czf (Join-Path "artifacts" "mdownpad-$Version-$rid.tar.gz") -C $out $name
             if ($LASTEXITCODE -ne 0) { throw "tar failed for $rid" }
         }
 

@@ -1,4 +1,4 @@
-# MDpad Microsoft Store Edition Implementation Plan
+# MDownPad Microsoft Store Edition Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -28,12 +28,12 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
 - The normal edition must not change behaviour (anti-goal). With `StoreBuild` unset, every existing test passes
   unchanged.
 - The Store edition never prints to a console and never shows a dead association item.
-- Store edition names: settings folder `MDpad Store`, cache folder `MDpad Store\Cache` on Windows, pipe-name suffix
+- Store edition names: settings folder `MDownPad Store`, cache folder `MDownPad Store\Cache` on Windows, pipe-name suffix
   `-store`.
 
 **Package**
 - Package version is the app version plus `.0`. `Directory.Build.props` stays `0.2.0`.
-- Placeholder identity: `MDpad.Dev` / `CN=MDpad-Dev`. A warning is printed when it is used.
+- Placeholder identity: `MDownPad.Dev` / `CN=MDownPad-Dev`. A warning is printed when it is used.
 - Manifest file types are exactly `MarkdownTypes.Extensions` (`.md`, `.markdown`, `.mdown`).
 
 **Process**
@@ -42,12 +42,12 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
 
 ## Review Focus
 
-1. **`-mode` / `--help` / `--` in the Store edition.** `mdpad -mode cmd a.md`, `mdpad --help`, `mdpad -- -x.md`.
+1. **`-mode` / `--help` / `--` in the Store edition.** `mdownpad -mode cmd a.md`, `mdownpad --help`, `mdownpad -- -x.md`.
    These must open the window with only the real files; options must never be taken as file names.
    Tests: Task 1, `PlanForStore_*`.
 2. **Portable marker file next to a Store exe.** A Store edition must never become portable. Test: Task 1,
    `Store_IgnoresPortableFile`.
-3. **Normal-edition settings path unchanged on Windows** (`%APPDATA%\MDpad\settings.json`). The existing
+3. **Normal-edition settings path unchanged on Windows** (`%APPDATA%\MDownPad\settings.json`). The existing
    `AppPathsTests` stay untouched, and a Standard-edition test is added.
 4. **Manifest references a logo file that does not exist, or a malformed token.** `makeappx` would fail only on
    Windows. Test: Task 2, `Manifest_ReferencedLogosExist`, plus a check that no `{{` is left after filling.
@@ -60,12 +60,12 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
 
 **Files:**
 - Modify: `Directory.Build.props`
-- Create: `src/MDpad.Core/AppEdition.cs`
-- Modify: `src/MDpad.Core/Settings/AppPaths.cs`, `src/MDpad.Core/Ipc/InstanceChannel.cs`,
-  `src/MDpad.Core/Cli/CommandLine.cs`, `src/MDpad.Core/Association/FileAssociation.cs`
-- Modify: `src/MDpad.App/Program.cs`, `src/MDpad.App/Startup.cs`, `src/MDpad.App/Views/MainWindow.Menu.cs`
-- Test: `tests/MDpad.Core.Tests/AppEditionTests.cs`, `tests/MDpad.Core.Tests/Settings/AppPathsTests.cs`,
-  `tests/MDpad.Core.Tests/Cli/CommandLineTests.cs`, the existing pipe-name tests (`grep -rn PipeName tests`)
+- Create: `src/MDownPad.Core/AppEdition.cs`
+- Modify: `src/MDownPad.Core/Settings/AppPaths.cs`, `src/MDownPad.Core/Ipc/InstanceChannel.cs`,
+  `src/MDownPad.Core/Cli/CommandLine.cs`, `src/MDownPad.Core/Association/FileAssociation.cs`
+- Modify: `src/MDownPad.App/Program.cs`, `src/MDownPad.App/Startup.cs`, `src/MDownPad.App/Views/MainWindow.Menu.cs`
+- Test: `tests/MDownPad.Core.Tests/AppEditionTests.cs`, `tests/MDownPad.Core.Tests/Settings/AppPathsTests.cs`,
+  `tests/MDownPad.Core.Tests/Cli/CommandLineTests.cs`, the existing pipe-name tests (`grep -rn PipeName tests`)
 
 **Interfaces:**
 - Produces:
@@ -81,10 +81,10 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
 **Steps:**
 - [ ] **Step 1: Write failing tests.**
   - **`AppPathsTests`:**
-    - `Store_Windows_UsesTheStoreFolders`: settings are `%APPDATA%\MDpad Store\settings.json`; cache is
-      `%LOCALAPPDATA%\MDpad Store\Cache`.
-    - `Store_Linux_UsesTheStoreFolders`: `mdpad-store` under the config and cache dirs.
-    - `Store_IgnoresPortableFile`: an `mdpad.settings.json` next to the exe leaves `IsPortable == false` and the
+    - `Store_Windows_UsesTheStoreFolders`: settings are `%APPDATA%\MDownPad Store\settings.json`; cache is
+      `%LOCALAPPDATA%\MDownPad Store\Cache`.
+    - `Store_Linux_UsesTheStoreFolders`: `mdownpad-store` under the config and cache dirs.
+    - `Store_IgnoresPortableFile`: an `mdownpad.settings.json` next to the exe leaves `IsPortable == false` and the
       settings file in the config dir.
     - `Standard_Windows_IsUnchanged`.
   - **Pipe name:**
@@ -104,7 +104,7 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
 - [ ] **Step 3: Implement.**
   - **`Directory.Build.props`:** add `<DefineConstants Condition="'$(StoreBuild)' == 'true'">$(DefineConstants);STORE</DefineConstants>`.
   - **`AppPaths`:**
-    - Store folder names: Windows `MDpad Store`, macOS `MDpad Store`, Linux `mdpad-store`.
+    - Store folder names: Windows `MDownPad Store`, macOS `MDownPad Store`, Linux `mdownpad-store`.
     - `IsPortable` is false for Store.
     - `ForCurrentProcess` passes `AppEdition.Current`.
   - **`InstanceChannel.PipeName`:** appends `-store` for Store. `Startup.PipeNameFor` passes `AppEdition.Current`.
@@ -119,7 +119,7 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
     - About box: when `AppEdition.Label` is not null, add a `TextBlock` with it under the version line.
 - [ ] **Step 4: Run.**
   - `$HOME/.dotnet/dotnet test`. Expected: all pass, 0 failed.
-  - Then `$HOME/.dotnet/dotnet build src/MDpad.App -p:StoreBuild=true`. Expected: 0 warnings, 0 errors.
+  - Then `$HOME/.dotnet/dotnet build src/MDownPad.App -p:StoreBuild=true`. Expected: 0 warnings, 0 errors.
 - [ ] **Step 5: Commit** with message `feat(store): StoreBuild switch, Store-edition paths, pipe, arguments and menu`.
 
 ### Task 2: Store logos and manifest template
@@ -130,15 +130,15 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
   - `build/store/Assets/*.png` (generated, committed)
   - `build/store/AppxManifest.xml`
   - `build/store/identity.json`
-- Modify: `tests/MDpad.Core.Tests/MDpad.Core.Tests.csproj`, to copy `build/store/**` to `store/` in the test output
-- Test: `tests/MDpad.Core.Tests/Store/StorePackageTests.cs`
+- Modify: `tests/MDownPad.Core.Tests/MDownPad.Core.Tests.csproj`, to copy `build/store/**` to `store/` in the test output
+- Test: `tests/MDownPad.Core.Tests/Store/StorePackageTests.cs`
 
 **Interfaces:**
 - Produces:
   - **Template tokens:** `{{IdentityName}}`, `{{Publisher}}`, `{{PublisherDisplayName}}`, `{{Version}}`,
     `{{Architecture}}`. These are the only `{{…}}` in the file.
-  - **`identity.json` keys:** `IdentityName`, `Publisher`, `PublisherDisplayName`. Committed values: `MDpad.Dev`,
-    `CN=MDpad-Dev`, `MDpad (development)`.
+  - **`identity.json` keys:** `IdentityName`, `Publisher`, `PublisherDisplayName`. Committed values: `MDownPad.Dev`,
+    `CN=MDownPad-Dev`, `MDownPad (development)`.
   - **Logo files:**
     - `StoreLogo.png` (50×50);
     - `Square150x150Logo.png` (150×150, icon at 66% centred, transparent around);
@@ -155,7 +155,7 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
     `store/`.
   - `Manifest_IsAFullTrustDesktopApp`:
     - `EntryPoint="Windows.FullTrustApplication"`;
-    - `Executable="mdpad.exe"`;
+    - `Executable="mdownpad.exe"`;
     - a `rescap:Capability Name="runFullTrust"`;
     - `TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0"`;
     - no `AppExecutionAlias`.
@@ -170,7 +170,7 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
   - **Manifest:**
     - Foundation, `uap` and `rescap` namespaces.
     - `Identity` with `ProcessorArchitecture="{{Architecture}}"`.
-    - `Properties`: DisplayName `MDpad`.
+    - `Properties`: DisplayName `MDownPad`.
     - `Resources` `en-us`.
     - `MaxVersionTested="10.0.26100.0"`.
     - `uap:VisualElements`: Description `Markdown editor and viewer`, `BackgroundColor="transparent"`.
@@ -188,11 +188,11 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
 **Interfaces:**
 - Consumes: Task 2 files and tokens.
 - Produces:
-  - `artifacts/store/layout-<rid>/` containing `mdpad.exe`, `AppxManifest.xml` (filled in) and `Assets/`.
+  - `artifacts/store/layout-<rid>/` containing `mdownpad.exe`, `AppxManifest.xml` (filled in) and `Assets/`.
   - On Windows:
-    - `artifacts/store/MDpad-<ver4>-<arch>.msix`
-    - `artifacts/store/MDpad-<ver4>.msixbundle`
-    - with `-TestSign`, `artifacts/store/MDpad-test.cer`
+    - `artifacts/store/MDownPad-<ver4>-<arch>.msix`
+    - `artifacts/store/MDownPad-<ver4>.msixbundle`
+    - with `-TestSign`, `artifacts/store/MDownPad-test.cer`
 
 **Steps:**
 - [ ] **Step 1: Write `publish-store.sh [version]`.** The default version is read from `Directory.Build.props`.
@@ -201,7 +201,7 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
   2. Fail if the exe is over 60 MiB.
   3. Copy `build/store/Assets`. Fill the template from `identity.json`, with version `<ver>.0` and the arch.
   4. Check the result: `xmllint --noout` if present, otherwise python; no `{{` left; every logo file exists.
-  5. If `makemsix` is on `PATH`, run `makemsix pack -d layout -p MDpad-<ver4>-<arch>.msix`.
+  5. If `makemsix` is on `PATH`, run `makemsix pack -d layout -p MDownPad-<ver4>-<arch>.msix`.
 
   It warns when the identity is the placeholder, and prints a summary.
 - [ ] **Step 2: Write `publish-store.ps1 [-Version] [-TestSign] [-SkipPack]`.**
@@ -212,12 +212,12 @@ menu item and no console mode. Scripts lay it out as MSIX packages and, on Windo
   4. With `-TestSign`:
      - find or create a CurrentUser code-signing certificate whose subject equals the publisher (EKU
        1.3.6.1.5.5.7.3.3, `-Type Custom`);
-     - export `MDpad-test.cer`;
+     - export `MDownPad-test.cer`;
      - run `signtool sign /fd SHA256 /sha1 <thumbprint> <bundle>`;
      - print the `Import-Certificate` and `Add-AppxPackage` commands.
 
-     The unsigned bundle is kept as the upload file under the name `MDpad-<ver4>.msixbundle`. The signed copy is
-     `MDpad-<ver4>-testsigned.msixbundle`.
+     The unsigned bundle is kept as the upload file under the name `MDownPad-<ver4>.msixbundle`. The signed copy is
+     `MDownPad-<ver4>-testsigned.msixbundle`.
   5. `-SkipPack` stops after the layout, so it can run on Linux with `pwsh`.
 - [ ] **Step 3: README.** Add a "Microsoft Store edition" section covering:
   - what differs from the normal edition;

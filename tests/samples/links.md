@@ -4,7 +4,7 @@
 - Autolink: <https://example.org/auto>
 - Bare URL: www.example.net and https://example.com/path
 - Mail: <mail@example.com> and [write to us](mailto:mail@example.com)
-- Relative Markdown file (opens in MDpad): [headings sample](headings.md)
+- Relative Markdown file (opens in MDownPad): [headings sample](headings.md)
 - Relative file with anchor: [lists sample, nested section](lists.md#nested-lists)
 - Anchor in this document: [jump to the target](#target-section)
 - Reference link: [reference][ref]

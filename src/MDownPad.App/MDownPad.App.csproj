@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>mdownpad</AssemblyName>
+    <RootNamespace>MDownPad.App</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\mdownpad.ico</ApplicationIcon>
+    <!-- Publishing (build/publish.sh): every trim and single-file warning is reported individually and fails the build. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="CSharpMath.Avalonia" />
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Markdown.xshd" LogicalName="MDownPad.App.Assets.Markdown.xshd" />
+    <EmbeddedResource Include="Assets\Shell.xshd" LogicalName="MDownPad.App.Assets.Shell.xshd" />
+    <EmbeddedResource Include="Assets\Yaml.xshd" LogicalName="MDownPad.App.Assets.Yaml.xshd" />
+    <AvaloniaResource Include="Assets\mdownpad.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MDownPad.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MDownPad.Core\MDownPad.Core.csproj" />
+  </ItemGroup>
+</Project>
