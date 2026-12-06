@@ -61,6 +61,7 @@ mdpad -mode cmd README.md          # print one or more files
 cat notes.md | mdpad               # Markdown piped into standard input is printed
 mdpad -mode cmd < notes.md         # same, from a redirected file
 mdpad -mode gui notes.md           # always open the window
+mdpad --help                       # explain the parameters (also -h, -?, /?)
 ```
 
 - Headings, lists, task lists, quotes, code blocks, tables and links are laid out to the terminal width, with
@@ -68,6 +69,7 @@ mdpad -mode gui notes.md           # always open the window
   columns, or `$COLUMNS`). `NO_COLOR` turns colors off.
 - Console mode needs no display, so it also works over SSH.
 - Piped input switches to console mode only when no file is named; `-mode cmd` and `-mode gui` always decide.
+- `--help` lists every parameter and wins over the other options (except after `--`).
 - Exit codes: `0` printed, `1` a file could not be read, `2` wrong command line.
 - Windows: `mdpad.exe` is a windowed program, so a shell does not wait for it. The text appears in the console
   that started it, but the prompt is printed before it. Piping into `more` (`mdpad -mode cmd notes.md | more`)

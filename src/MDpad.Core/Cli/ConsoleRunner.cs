@@ -27,13 +27,45 @@ public static class ConsoleRunner
         "Usage:\n" +
         "  mdpad -mode cmd FILE...         print Markdown files formatted in the console\n" +
         "  command | mdpad [-mode cmd]     print Markdown read from standard input\n" +
-        "  mdpad [-mode gui] [FILE...]     open the files in the window\n";
+        "  mdpad [-mode gui] [FILE...]     open the files in the window\n" +
+        "Run 'mdpad --help' for details.\n";
+
+    /// <summary>The full help, printed by <c>mdpad --help</c>.</summary>
+    public static string Help { get; } =
+        $"{AppInfo.Name} {AppInfo.Version} - Markdown editor and viewer\n" +
+        "\n" +
+        "Usage:\n" +
+        "  mdpad [FILE...]               open the files in the window\n" +
+        "  mdpad -mode cmd FILE...       print the files formatted in the console\n" +
+        "  command | mdpad               print Markdown piped into standard input\n" +
+        "  mdpad -mode cmd < FILE        same, from a redirected file\n" +
+        "  mdpad -mode gui [FILE...]     always open the window, even with piped input\n" +
+        "\n" +
+        "Options:\n" +
+        "  -mode cmd       console mode: print and exit, no window is opened\n" +
+        "  -mode gui       window mode (the default unless Markdown is piped in)\n" +
+        "                  Also written --mode cmd, -mode=cmd, --mode=gui.\n" +
+        "  -h, --help      show this help and exit (also -?, /?)\n" +
+        "  --              end of options: what follows is a file name\n" +
+        "\n" +
+        "Console mode:\n" +
+        "  Output fits the terminal width, with colors and bold/italic. When it is\n" +
+        "  piped or redirected, plain text is printed, 80 columns or $COLUMNS wide.\n" +
+        "  Set NO_COLOR to turn colors off.\n" +
+        "\n" +
+        "Exit codes:\n" +
+        "  0  printed\n" +
+        "  1  a file could not be read\n" +
+        "  2  wrong command line\n";
 
     /// <returns>The exit code: 0, 1 when a file could not be read, 2 for a wrong command line.</returns>
     public static int Run(LaunchPlan plan, IConsoleIo console)
     {
         switch (plan)
         {
+            case HelpRequest:
+                console.Write(Help);
+                return 0;
             case UsageError error:
                 console.WriteError($"mdpad: {error.Message}\n{Usage}");
                 return 2;

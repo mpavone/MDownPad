@@ -34,18 +34,32 @@ public sealed record ConsoleLaunch(IReadOnlyList<string> Files, bool ReadStdin) 
     public override int GetHashCode() => HashCode.Combine(Files.Count, ReadStdin);
 }
 
+/// <summary>Print the help that explains the parameters, then exit with code 0.</summary>
+public sealed record HelpRequest : LaunchPlan;
+
 /// <summary>The command line is wrong: print <paramref name="Message"/> and the usage, exit with code 2.</summary>
 public sealed record UsageError(string Message) : LaunchPlan;
 
 /// <summary>
 /// Decides between the window and console mode. Console mode runs with <c>-mode cmd</c> (also <c>--mode</c>,
 /// <c>-mode=cmd</c>), or without any option when Markdown is piped into standard input and no file is named.
-/// <c>-mode gui</c> always opens the window. <c>--</c> ends the options.
+/// <c>-mode gui</c> always opens the window. A help option (<c>-h</c>, <c>--help</c>, <c>-?</c>, <c>/?</c>) wins over
+/// everything else. <c>--</c> ends the options.
 /// </summary>
 public static class CommandLine
 {
+    private static readonly string[] HelpOptions = ["-h", "--help", "-help", "-?", "/?"];
+
     public static LaunchPlan Plan(IReadOnlyList<string> args, StdinKind stdin)
     {
+        foreach (var arg in args.TakeWhile(a => a != "--"))
+        {
+            if (HelpOptions.Contains(arg, StringComparer.OrdinalIgnoreCase))
+            {
+                return new HelpRequest();
+            }
+        }
+
         string? mode = null;
         var hasModeOption = false;
         var rest = new List<string>();

@@ -96,4 +96,30 @@ public sealed class CommandLineTests
         Assert.Empty(plan.Files);
         Assert.True(plan.ReadStdin);
     }
+
+    [Theory]
+    [InlineData("-h")]
+    [InlineData("--help")]
+    [InlineData("-?")]
+    [InlineData("/?")]
+    [InlineData("-help")]
+    [InlineData("--HELP")]
+    public void HelpOption_AsksForHelp(string option) =>
+        Assert.IsType<HelpRequest>(Plan(StdinKind.Terminal, option));
+
+    [Theory]
+    [InlineData(StdinKind.Terminal, "a.md", "--help")]
+    [InlineData(StdinKind.Data, "-mode", "cmd", "-h")]
+    [InlineData(StdinKind.Terminal, "-mode", "gui", "-h")]
+    [InlineData(StdinKind.Terminal, "-mode", "nonsense", "--help")]
+    [InlineData(StdinKind.Terminal, "--help", "-mode")]
+    public void HelpOption_WinsOverEverythingElse(StdinKind stdin, params string[] args) =>
+        Assert.IsType<HelpRequest>(Plan(stdin, args));
+
+    [Fact]
+    public void HelpOption_AfterDoubleDash_IsAFileName()
+    {
+        var plan = Assert.IsType<ConsoleLaunch>(Plan(StdinKind.Terminal, "-mode", "cmd", "--", "--help"));
+        Assert.Equal(["--help"], plan.Files);
+    }
 }

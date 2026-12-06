@@ -99,4 +99,34 @@ public sealed class ConsoleRunnerTests : IDisposable
         Assert.Equal(2, code);
         Assert.Equal("mdpad: bad\n" + ConsoleRunner.Usage, console.Err.ToString());
     }
+
+    [Fact]
+    public void Help_IsPrintedToStandardOutput_WithExitCodeZero()
+    {
+        var console = new FakeConsole();
+
+        var code = ConsoleRunner.Run(new HelpRequest(), console);
+
+        Assert.Equal(0, code);
+        Assert.Equal(ConsoleRunner.Help, console.Out.ToString());
+        Assert.Empty(console.Err.ToString());
+    }
+
+    [Fact]
+    public void Help_ExplainsEveryParameter_AndTheExitCodes()
+    {
+        var help = ConsoleRunner.Help;
+
+        Assert.StartsWith($"MDpad {MDpad.Core.AppInfo.Version}", help);
+        foreach (var part in new[] { "-mode cmd", "-mode gui", "--help", "-h", "/?", "--", "NO_COLOR", "COLUMNS",
+                     "Exit codes", "0 ", "1 ", "2 " })
+        {
+            Assert.Contains(part, help);
+        }
+
+        Assert.All(help.Split('\n'), line => Assert.True(line.Length <= 80, $"line longer than 80: {line}"));
+    }
+
+    [Fact]
+    public void Usage_PointsToTheHelp() => Assert.Contains("mdpad --help", ConsoleRunner.Usage);
 }
