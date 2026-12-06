@@ -7,7 +7,7 @@
 #   -SkipPack  stops after the layouts (works on any OS with PowerShell 7).
 # Output: artifacts/store/layout-<rid>/, MDpad-<version>.0-<arch>.msix, MDpad-<version>.0.msixbundle (unsigned:
 #         the Store signs it), and with -TestSign MDpad-<version>.0-testsigned.msixbundle.
-# Needs the Windows SDK (makeappx.exe, signtool.exe) unless -SkipPack is given.
+# Needs the Windows SDK (makepri.exe, makeappx.exe, signtool.exe) unless -SkipPack is given.
 param(
     [string]$Version = "",
     [switch]$TestSign,
@@ -52,8 +52,7 @@ function Escape-Xml([string]$value) { [System.Security.SecurityElement]::Escape(
 Push-Location $root
 try {
     if (-not $Version) {
-        $Version = ([xml](Get-Content -Raw "Directory.Build.props")).Project.PropertyGroup |
-            ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1
+        $Version = ([xml](Get-Content -Raw "Directory.Build.props")).SelectSingleNode("/Project/PropertyGroup/Version").InnerText
     }
     $packageVersion = "$Version.0"
     if ($packageVersion -notmatch '^\d+\.\d+\.\d+\.0$') {
@@ -115,8 +114,18 @@ try {
     $signedBundle = $null
     if (-not $SkipPack) {
         $makeappx = Find-SdkTool "makeappx.exe"
+        $makepri = Find-SdkTool "makepri.exe"
         $packages = Join-Path $out "packages"
         New-Item -ItemType Directory -Path $packages | Out-Null
+
+        # resources.pri lets Windows pick the target-size and unplated logos (makeappx does not create it).
+        $priConfig = Join-Path $out "priconfig.xml"
+        Invoke-Tool $makepri @("createconfig", "/cf", $priConfig, "/dq", "en-US", "/pv", "10.0.0", "/o")
+        foreach ($l in $layouts) {
+            Invoke-Tool $makepri @("new", "/pr", $l.Path, "/cf", $priConfig, "/mn", (Join-Path $l.Path "AppxManifest.xml"),
+                "/of", (Join-Path $l.Path "resources.pri"), "/o")
+        }
+
         foreach ($l in $layouts) {
             $msix = Join-Path $packages "MDpad-$packageVersion-$($l.Arch).msix"
             Write-Host "==> Packing $msix"
