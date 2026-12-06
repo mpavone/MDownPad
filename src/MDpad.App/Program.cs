@@ -1,4 +1,5 @@
 using Avalonia;
+using MDpad.Core;
 using MDpad.Core.Cli;
 using MDpad.Core.Diagnostics;
 using MDpad.Core.Settings;
@@ -22,8 +23,11 @@ internal static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => CrashLog.Write(CacheDir(), e.Exception);
 
         // Console mode (-mode cmd, or Markdown piped in) prints and exits before anything of the window starts, so
-        // it also works without a display. The window gets its arguments without the -mode option.
-        var plan = CommandLine.Plan(args, SystemConsole.ProbeStdin());
+        // it also works without a display. The window gets its arguments without the -mode option. The Store edition
+        // has no console mode and always opens the window.
+        var plan = AppEdition.IsStore
+            ? CommandLine.PlanForStore(args)
+            : CommandLine.Plan(args, SystemConsole.ProbeStdin());
         if (plan is not GuiLaunch gui)
         {
             return SystemConsole.Run(plan);

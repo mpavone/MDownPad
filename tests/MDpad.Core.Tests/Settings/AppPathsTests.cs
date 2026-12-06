@@ -79,4 +79,50 @@ public sealed class AppPathsTests : IDisposable
         Assert.Equal(Path.Combine(home, "Library", "Application Support", "MDpad", "settings.json"), paths.SettingsFile);
         Assert.Equal(Path.Combine(home, "Library", "Caches", "MDpad"), paths.CacheDir);
     }
+
+    [Fact]
+    public void Store_Windows_UsesTheStoreFolders()
+    {
+        var appData = Path.Combine(_dir, "Roaming");
+        var local = Path.Combine(_dir, "Local");
+        var paths = new AppPaths(_dir, HostOs.Windows,
+            Env(new() { ["APPDATA"] = appData, ["LOCALAPPDATA"] = local }), Path.Combine(_dir, "home"), Edition.Store);
+
+        Assert.Equal(Path.Combine(appData, "MDpad Store", "settings.json"), paths.SettingsFile);
+        Assert.Equal(Path.Combine(local, "MDpad Store", "Cache"), paths.CacheDir);
+    }
+
+    [Fact]
+    public void Store_Linux_UsesTheStoreFolders()
+    {
+        var home = Path.Combine(_dir, "home");
+        var paths = new AppPaths(_dir, HostOs.Linux, Env([]), home, Edition.Store);
+
+        Assert.Equal(Path.Combine(home, ".config", "mdpad-store", "settings.json"), paths.SettingsFile);
+        Assert.Equal(Path.Combine(home, ".cache", "mdpad-store"), paths.CacheDir);
+    }
+
+    [Fact]
+    public void Store_IgnoresPortableFile()
+    {
+        File.WriteAllText(Path.Combine(_dir, "mdpad.settings.json"), "{}");
+        var appData = Path.Combine(_dir, "Roaming");
+        var paths = new AppPaths(_dir, HostOs.Windows,
+            Env(new() { ["APPDATA"] = appData, ["LOCALAPPDATA"] = appData }), Path.Combine(_dir, "home"), Edition.Store);
+
+        Assert.False(paths.IsPortable);
+        Assert.Equal(Path.Combine(appData, "MDpad Store", "settings.json"), paths.SettingsFile);
+    }
+
+    [Fact]
+    public void Standard_Windows_IsUnchanged()
+    {
+        var appData = Path.Combine(_dir, "Roaming");
+        var local = Path.Combine(_dir, "Local");
+        var paths = new AppPaths(_dir, HostOs.Windows,
+            Env(new() { ["APPDATA"] = appData, ["LOCALAPPDATA"] = local }), Path.Combine(_dir, "home"), Edition.Standard);
+
+        Assert.Equal(Path.Combine(appData, "MDpad", "settings.json"), paths.SettingsFile);
+        Assert.Equal(Path.Combine(local, "MDpad", "Cache"), paths.CacheDir);
+    }
 }

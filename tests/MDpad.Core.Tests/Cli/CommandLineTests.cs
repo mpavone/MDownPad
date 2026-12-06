@@ -122,4 +122,31 @@ public sealed class CommandLineTests
         var plan = Assert.IsType<ConsoleLaunch>(Plan(StdinKind.Terminal, "-mode", "cmd", "--", "--help"));
         Assert.Equal(["--help"], plan.Files);
     }
+
+    [Theory]
+    [InlineData("-mode", "cmd", "a.md")]
+    [InlineData("--mode", "gui", "a.md")]
+    [InlineData("-mode=cmd", "a.md")]
+    [InlineData("--mode=gui", "a.md")]
+    [InlineData("a.md", "-mode")]
+    [InlineData("-mode", "nonsense", "a.md")]
+    public void PlanForStore_DropsModeOptions(params string[] args) =>
+        Assert.Equal(["a.md"], CommandLine.PlanForStore(args).Args);
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    [InlineData("-?")]
+    [InlineData("/?")]
+    [InlineData("-help")]
+    public void PlanForStore_DropsHelpOptions(string option) =>
+        Assert.Empty(CommandLine.PlanForStore([option]).Args);
+
+    [Fact]
+    public void PlanForStore_DoubleDash_KeepsWhatFollowsAsFiles() =>
+        Assert.Equal(["--help", "-mode"], CommandLine.PlanForStore(["--", "--help", "-mode"]).Args);
+
+    [Fact]
+    public void PlanForStore_KeepsOtherArguments() =>
+        Assert.Equal(["a.md", "b.md"], CommandLine.PlanForStore(["a.md", "b.md"]).Args);
 }

@@ -7,31 +7,38 @@ public enum HostOs
     MacOS,
 }
 
-/// <summary>Resolves where settings and cache live; a settings file next to the executable means portable mode.</summary>
+/// <summary>
+/// Resolves where settings and cache live; a settings file next to the executable means portable mode. The Store
+/// edition has its own folders (so it never shares settings with a normal copy) and is never portable.
+/// </summary>
 public sealed class AppPaths
 {
     public const string PortableFileName = "mdpad.settings.json";
 
-    public AppPaths(string executableDir, HostOs os, Func<string, string?> getEnv, string homeDir)
+    public AppPaths(
+        string executableDir, HostOs os, Func<string, string?> getEnv, string homeDir, Edition edition = Edition.Standard)
     {
+        var store = edition == Edition.Store;
         var portable = Path.Combine(executableDir, PortableFileName);
-        IsPortable = File.Exists(portable);
+        IsPortable = !store && File.Exists(portable);
+        var name = store ? "MDpad Store" : "MDpad";
+        var linuxName = store ? "mdpad-store" : "mdpad";
 
         string config;
         switch (os)
         {
             case HostOs.Windows:
-                config = Path.Combine(NonEmpty(getEnv("APPDATA")) ?? Path.Combine(homeDir, "AppData", "Roaming"), "MDpad");
+                config = Path.Combine(NonEmpty(getEnv("APPDATA")) ?? Path.Combine(homeDir, "AppData", "Roaming"), name);
                 CacheDir = Path.Combine(
-                    NonEmpty(getEnv("LOCALAPPDATA")) ?? Path.Combine(homeDir, "AppData", "Local"), "MDpad", "Cache");
+                    NonEmpty(getEnv("LOCALAPPDATA")) ?? Path.Combine(homeDir, "AppData", "Local"), name, "Cache");
                 break;
             case HostOs.MacOS:
-                config = Path.Combine(homeDir, "Library", "Application Support", "MDpad");
-                CacheDir = Path.Combine(homeDir, "Library", "Caches", "MDpad");
+                config = Path.Combine(homeDir, "Library", "Application Support", name);
+                CacheDir = Path.Combine(homeDir, "Library", "Caches", name);
                 break;
             default:
-                config = Path.Combine(Absolute(getEnv("XDG_CONFIG_HOME")) ?? Path.Combine(homeDir, ".config"), "mdpad");
-                CacheDir = Path.Combine(Absolute(getEnv("XDG_CACHE_HOME")) ??Path.Combine(homeDir, ".cache"), "mdpad");
+                config = Path.Combine(Absolute(getEnv("XDG_CONFIG_HOME")) ?? Path.Combine(homeDir, ".config"), linuxName);
+                CacheDir = Path.Combine(Absolute(getEnv("XDG_CACHE_HOME")) ??Path.Combine(homeDir, ".cache"), linuxName);
                 break;
         }
 
@@ -53,7 +60,8 @@ public sealed class AppPaths
             Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory,
             os,
             Environment.GetEnvironmentVariable,
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            AppEdition.Current);
     }
 
     // The XDG spec says relative values must be ignored.

@@ -36,10 +36,12 @@ public sealed class InstanceChannel : IAsyncDisposable
         _pending = first;
     }
 
-    public static string PipeName(string userName)
+    /// <summary>The channel name for <paramref name="userName"/>; the Store edition has its own, so the two editions
+    /// never hand files to each other.</summary>
+    public static string PipeName(string userName, Edition edition = Edition.Standard)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(userName));
-        return "mdpad-" + Convert.ToHexStringLower(hash)[..16];
+        return "mdpad-" + Convert.ToHexStringLower(hash)[..16] + (edition == Edition.Store ? "-store" : "");
     }
 
     /// <summary>

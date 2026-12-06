@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using MDpad.App.ViewModels;
+using MDpad.Core;
 using MDpad.Core.Ipc;
 
 namespace MDpad.App;
@@ -33,7 +34,7 @@ public static class Startup
     }
 
     internal static string PipeNameFor(bool windows, string domain, string user, int sessionId) =>
-        InstanceChannel.PipeName(windows ? $@"{domain}\{user}\session-{sessionId}" : user);
+        InstanceChannel.PipeName(windows ? $@"{domain}\{user}\session-{sessionId}" : user, AppEdition.Current);
 
     /// <summary>Drops blank arguments and makes the others full paths against the current directory. An argument
     /// that is no path at all (only possible with an embedded NUL) is dropped too, so it cannot make a hand-off

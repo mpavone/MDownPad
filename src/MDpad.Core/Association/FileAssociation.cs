@@ -31,6 +31,13 @@ public static class FileAssociation
     /// <summary>Picks the association implementation for this OS. <paramref name="iconPng"/> supplies the app icon lazily.</summary>
     public static IFileAssociation ForCurrentProcess(Func<byte[]> iconPng)
     {
+        // The Store edition declares its file types in the package manifest; registry writes from a package would
+        // not reach the rest of Windows.
+        if (AppEdition.IsStore)
+        {
+            return new UnavailableFileAssociation();
+        }
+
         var processPath = Environment.ProcessPath;
         if (OperatingSystem.IsLinux() && IsUsableExecutablePath(processPath))
         {

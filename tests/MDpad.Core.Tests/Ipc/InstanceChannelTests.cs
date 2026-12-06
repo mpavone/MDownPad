@@ -151,4 +151,11 @@ public sealed class InstanceChannelTests
     [Fact]
     public async Task TryForward_UnusableName_ReturnsFalse() =>
         Assert.False(await InstanceChannel.TryForwardAsync(new string('x', 300), [FullPath("a.md")], TimeSpan.FromSeconds(1)));
+
+    [Fact]
+    public void PipeName_Store_DiffersFromStandard()
+    {
+        Assert.Equal(InstanceChannel.PipeName("u") + "-store", InstanceChannel.PipeName("u", Edition.Store));
+        Assert.Equal(InstanceChannel.PipeName("u"), InstanceChannel.PipeName("u", Edition.Standard));
+    }
 }

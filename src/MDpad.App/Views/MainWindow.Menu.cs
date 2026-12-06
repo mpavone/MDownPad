@@ -13,10 +13,15 @@ public partial class MainWindow
 {
     private void InitializeMenu()
     {
+        // The Store edition declares its file types in its package, so it has no association item.
+        FileAssociationItem.IsVisible = !AppEdition.IsStore;
         FileMenu.SubmenuOpened += async (_, _) =>
         {
             RebuildOpenRecentMenu();
-            await RefreshAssociationItemAsync(App.Services.AssociationController.GetMenuStateAsync);
+            if (FileAssociationItem.IsVisible)
+            {
+                await RefreshAssociationItemAsync(App.Services.AssociationController.GetMenuStateAsync);
+            }
         };
         // The click flips the check by itself; the state the controller returns overrides that.
         FileAssociationItem.Click += async (_, _) =>
@@ -182,6 +187,11 @@ public partial class MainWindow
                 },
             },
         };
+        if (AppEdition.Label is { } label)
+        {
+            ((StackPanel)about.Content).Children.Insert(1, new TextBlock { Text = label });
+        }
+
         ok.Click += (_, _) => about.Close();
         return about.ShowDialog(this);
     }

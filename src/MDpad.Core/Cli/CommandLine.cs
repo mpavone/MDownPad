@@ -50,6 +50,41 @@ public static class CommandLine
 {
     private static readonly string[] HelpOptions = ["-h", "--help", "-help", "-?", "/?"];
 
+    /// <summary>
+    /// The Store edition has no console mode: it always opens the window. The <c>-mode</c> options (with their value)
+    /// and the help options are dropped so they are never taken for file names; the first <c>--</c> is dropped and
+    /// everything after it is kept as written.
+    /// </summary>
+    public static GuiLaunch PlanForStore(IReadOnlyList<string> args)
+    {
+        var files = new List<string>();
+        var optionsEnded = false;
+        for (var i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            if (optionsEnded)
+            {
+                files.Add(arg);
+            }
+            else if (arg == "--")
+            {
+                optionsEnded = true;
+            }
+            else if (arg is "-mode" or "--mode")
+            {
+                i++;
+            }
+            else if (!arg.StartsWith("-mode=", StringComparison.Ordinal)
+                     && !arg.StartsWith("--mode=", StringComparison.Ordinal)
+                     && !HelpOptions.Contains(arg, StringComparer.OrdinalIgnoreCase))
+            {
+                files.Add(arg);
+            }
+        }
+
+        return new GuiLaunch(files);
+    }
+
     public static LaunchPlan Plan(IReadOnlyList<string> args, StdinKind stdin)
     {
         foreach (var arg in args.TakeWhile(a => a != "--"))

@@ -8,4 +8,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Version>0.2.0</Version>
   </PropertyGroup>
+  <!-- dotnet build/publish -p:StoreBuild=true makes the Microsoft Store edition (see AppEdition). -->
+  <PropertyGroup Condition="'$(StoreBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);STORE</DefineConstants>
+  </PropertyGroup>
 </Project>
