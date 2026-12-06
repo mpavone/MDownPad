@@ -258,6 +258,10 @@ Other scripts in `build/`:
 Note: Avalonia's build tooling collects anonymous build-time usage data; see the Avalonia documentation for
 details and the `AVALONIA_TELEMETRY_OPTOUT=1` opt-out. The published application sends nothing.
 
+## License
+
+MDpad is released under the [MIT License](LICENSE).
+
 ## Licenses of bundled components
 
 MDpad's executable bundles the .NET runtime and these packages:
