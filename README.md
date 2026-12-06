@@ -255,10 +255,37 @@ executable.
 Other scripts in `build/`:
 
 - `make-large-sample.sh` — generates `tests/samples/large-1mb.md` (about 1 MB, not committed) for performance checks.
-- `make-icons.py` — regenerates the application icons (`src/MDpad.App/Assets/mdpad.ico` and `mdpad.png`).
+- `make-icons.py` — regenerates the application icons (`src/MDpad.App/Assets/mdpad.ico` and `mdpad.png`) and the
+  Store package logos (`build/store/Assets/`).
 
 Note: Avalonia's build tooling collects anonymous build-time usage data; see the Avalonia documentation for
 details and the `AVALONIA_TELEMETRY_OPTOUT=1` opt-out. The published application sends nothing.
+
+### Microsoft Store edition
+
+The same source builds a Microsoft Store edition when `StoreBuild` is set (`dotnet build -p:StoreBuild=true`). It
+differs from the normal edition in only a few ways:
+
+- No *File → Open .md Files with MDpad* item: the package declares `.md`, `.markdown` and `.mdown`, so Windows lists
+  MDpad in *Open with* and *Default apps*.
+- No console mode: `-mode`, help options and piped input are ignored and the window opens.
+- Its own settings and cache (`%APPDATA%\MDpad Store`, `%LOCALAPPDATA%\MDpad Store\Cache`) and its own
+  single-instance channel, so it never shares settings or windows with a normal copy on the same PC. It is never
+  portable.
+
+The differences are all behind `AppEdition` (`src/MDpad.Core/AppEdition.cs`), the only code that tests the `STORE`
+constant, so every new feature reaches both editions.
+
+Packaging (`build/store/` holds the manifest template, the logos and `identity.json`):
+
+```sh
+bash build/publish-store.sh             # Linux: publish + package layouts in artifacts/store/layout-<rid>/
+pwsh build/publish-store.ps1            # Windows (Windows SDK): layouts, .msix per architecture, .msixbundle
+pwsh build/publish-store.ps1 -TestSign  # also a self-signed copy to install locally
+```
+
+`identity.json` holds placeholder values (`MDpad.Dev`); packages made from them install for testing but cannot be
+uploaded until the values from Partner Center replace them. The package version is the app version plus `.0`.
 
 ## License
 
