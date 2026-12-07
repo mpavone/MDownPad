@@ -288,8 +288,8 @@ pwsh build/publish-store.ps1            # Windows (Windows SDK): layouts, .msix 
 pwsh build/publish-store.ps1 -TestSign  # also a self-signed copy to install locally
 ```
 
-`identity.json` holds placeholder values (`MDownPad.Dev`); packages made from them install for testing but cannot be
-uploaded until the values from Partner Center replace them. The package version is the app version plus `.0`.
+`identity.json` holds the Partner Center identity of the published app (`MartinoPavone.MDownPad`). The package
+version is the app version plus `.0`.
 
 ## License
 
