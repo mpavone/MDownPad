@@ -176,6 +176,98 @@ public sealed class MainWindowTests : IDisposable
         Assert.False(split.IsChecked);
     }
 
+    // ---- Formatting toolbar ----
+
+    [AvaloniaFact]
+    public void FormatToolbar_VisibleOnlyWhenEditorShown()
+    {
+        var (window, vm) = ShowWindow();
+        var toolbar = window.FindControl<Border>("FormatToolbar")!;
+        Assert.False(toolbar.IsVisible);
+
+        vm.NewTab();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(toolbar.IsVisible);
+
+        vm.ActiveTab!.ViewMode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(toolbar.IsVisible);
+
+        vm.ActiveTab.ViewMode = ViewMode.Split;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(toolbar.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void FormatBoldButton_WrapsSelection_OneUndoStep()
+    {
+        var (window, editor) = ShowEditor("a b c");
+        editor.Select(2, 1);
+
+        Click(window, "FormatBoldButton");
+
+        Assert.Equal("a **b** c", editor.Text);
+        Assert.Equal((4, 1), (editor.SelectionStart, editor.SelectionLength));
+        editor.Undo();
+        Assert.Equal("a b c", editor.Text);
+    }
+
+    [AvaloniaFact]
+    public void FormatHeading2Button_SetsHeading()
+    {
+        var (window, editor) = ShowEditor("Title");
+        editor.CaretOffset = 0;
+
+        Click(window, "FormatHeading2Button");
+
+        Assert.Equal("## Title", editor.Text);
+    }
+
+    [AvaloniaFact]
+    public void CtrlB_CtrlI_CtrlK_FormatTheSelection()
+    {
+        var (window, editor) = ShowEditor("x");
+        foreach (var (key, expected) in new[] { (Key.B, "**x**"), (Key.I, "*x*"), (Key.K, "[x](url)") })
+        {
+            editor.Text = "x";
+            editor.SelectAll();
+
+            Press(window, key);
+
+            Assert.Equal(expected, editor.Text);
+        }
+    }
+
+    [AvaloniaFact]
+    public void CtrlB_InPreview_DoesNothing()
+    {
+        var (window, editor) = ShowEditor("x");
+        editor.SelectAll();
+        _workspace.Windows[0].ActiveTab!.ViewMode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+
+        Press(window, Key.B);
+
+        Assert.Equal("x", editor.Text);
+    }
+
+    private (MainWindow Window, AvaloniaEdit.TextEditor Editor) ShowEditor(string text)
+    {
+        var (window, vm) = ShowWindow();
+        vm.NewTab();
+        Dispatcher.UIThread.RunJobs();
+        var editor = window.ViewFor(vm.ActiveTab!)!.Editor;
+        editor.Text = text;
+        Dispatcher.UIThread.RunJobs();
+        return (window, editor);
+    }
+
+    private static void Click(Window window, string buttonName)
+    {
+        window.FindControl<Button>(buttonName)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
     [AvaloniaFact]
     public void CtrlF_FocusOnTabStrip_OpensFindInActiveTab_EscCloses()
     {

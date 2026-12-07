@@ -3,6 +3,7 @@
         xmlns:vm="using:MDownPad.App.ViewModels"
         xmlns:views="using:MDownPad.App.Views"
         xmlns:settings="using:MDownPad.Core.Settings"
+        xmlns:editing="using:MDownPad.Core.Editing"
         x:Class="MDownPad.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         x:CompileBindings="True"
@@ -43,6 +44,28 @@
     <Style Selector="StackPanel.view-modes > RadioButton">
       <Setter Property="Padding" Value="12,3" />
       <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <!-- Formatting toolbar: flat icon buttons, grouped by thin separators. -->
+    <Style Selector="StackPanel.format-bar Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.format-bar PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+    </Style>
+    <Style Selector="StackPanel.format-bar Button.heading">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="5,3" />
+    </Style>
+    <Style Selector="StackPanel.format-bar Border.separator">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="4,3" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
     </Style>
   </Window.Styles>
 
@@ -170,6 +193,89 @@
         </StackPanel>
         <ToggleButton x:Name="ScrollSyncToggle" Content="Scroll Sync" IsChecked="{Binding IsScrollSyncOn}"
                       ToolTip.Tip="Scroll the preview with the editor in Split mode (View → Scroll Sync)" />
+      </StackPanel>
+    </Border>
+
+    <!-- Formatting toolbar: only while the editor is shown (Edit and Split). Format buttons carry their
+         MarkdownFormat in Tag and share one click handler (MainWindow.Formatting.cs). -->
+    <Border x:Name="FormatToolbar" DockPanel.Dock="Top" Padding="8,2" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" IsVisible="{Binding IsEditorShown}">
+      <StackPanel Classes="format-bar" Orientation="Horizontal" Spacing="1">
+        <Button x:Name="FormatNewButton" ToolTip.Tip="New Tab (Ctrl+N)" Command="{Binding NewTabCommand}">
+          <PathIcon Data="{StaticResource Icon.New}" />
+        </Button>
+        <Button x:Name="FormatSaveButton" ToolTip.Tip="Save (Ctrl+S)" Command="{Binding SaveCommand}">
+          <PathIcon Data="{StaticResource Icon.Save}" />
+        </Button>
+        <Border Classes="separator" />
+        <Button x:Name="FormatUndoButton" ToolTip.Tip="Undo (Ctrl+Z)">
+          <PathIcon Data="{StaticResource Icon.Undo}" />
+        </Button>
+        <Button x:Name="FormatRedoButton" ToolTip.Tip="Redo (Ctrl+Y)">
+          <PathIcon Data="{StaticResource Icon.Redo}" />
+        </Button>
+        <Border Classes="separator" />
+        <Button x:Name="FormatBoldButton" ToolTip.Tip="Bold (Ctrl+B)" Tag="{x:Static editing:MarkdownFormat.Bold}">
+          <PathIcon Data="{StaticResource Icon.Bold}" />
+        </Button>
+        <Button x:Name="FormatItalicButton" ToolTip.Tip="Italic (Ctrl+I)" Tag="{x:Static editing:MarkdownFormat.Italic}">
+          <PathIcon Data="{StaticResource Icon.Italic}" />
+        </Button>
+        <Button x:Name="FormatStrikethroughButton" ToolTip.Tip="Strikethrough"
+                Tag="{x:Static editing:MarkdownFormat.Strikethrough}">
+          <PathIcon Data="{StaticResource Icon.Strikethrough}" />
+        </Button>
+        <Button x:Name="FormatQuoteButton" ToolTip.Tip="Quote" Tag="{x:Static editing:MarkdownFormat.Quote}">
+          <PathIcon Data="{StaticResource Icon.Quote}" />
+        </Button>
+        <Border Classes="separator" />
+        <Button x:Name="FormatHeading1Button" Classes="heading" Content="H1" ToolTip.Tip="Heading 1"
+                Tag="{x:Static editing:MarkdownFormat.Heading1}" />
+        <Button x:Name="FormatHeading2Button" Classes="heading" Content="H2" ToolTip.Tip="Heading 2"
+                Tag="{x:Static editing:MarkdownFormat.Heading2}" />
+        <Button x:Name="FormatHeading3Button" Classes="heading" Content="H3" ToolTip.Tip="Heading 3"
+                Tag="{x:Static editing:MarkdownFormat.Heading3}" />
+        <Button x:Name="FormatHeading4Button" Classes="heading" Content="H4" ToolTip.Tip="Heading 4"
+                Tag="{x:Static editing:MarkdownFormat.Heading4}" />
+        <Button x:Name="FormatHeading5Button" Classes="heading" Content="H5" ToolTip.Tip="Heading 5"
+                Tag="{x:Static editing:MarkdownFormat.Heading5}" />
+        <Button x:Name="FormatHeading6Button" Classes="heading" Content="H6" ToolTip.Tip="Heading 6"
+                Tag="{x:Static editing:MarkdownFormat.Heading6}" />
+        <Border Classes="separator" />
+        <Button x:Name="FormatNumberedListButton" ToolTip.Tip="Numbered List"
+                Tag="{x:Static editing:MarkdownFormat.NumberedList}">
+          <PathIcon Data="{StaticResource Icon.NumberedList}" />
+        </Button>
+        <Button x:Name="FormatBulletedListButton" ToolTip.Tip="Bulleted List"
+                Tag="{x:Static editing:MarkdownFormat.BulletedList}">
+          <PathIcon Data="{StaticResource Icon.BulletedList}" />
+        </Button>
+        <Button x:Name="FormatHorizontalRuleButton" ToolTip.Tip="Horizontal Rule"
+                Tag="{x:Static editing:MarkdownFormat.HorizontalRule}">
+          <PathIcon Data="{StaticResource Icon.Rule}" />
+        </Button>
+        <Border Classes="separator" />
+        <Button x:Name="FormatTableButton" ToolTip.Tip="Table" Tag="{x:Static editing:MarkdownFormat.Table}">
+          <PathIcon Data="{StaticResource Icon.Table}" />
+        </Button>
+        <Button x:Name="FormatCodeBlockButton" ToolTip.Tip="Code Block" Tag="{x:Static editing:MarkdownFormat.CodeBlock}">
+          <PathIcon Data="{StaticResource Icon.CodeBlock}" />
+        </Button>
+        <Button x:Name="FormatInlineCodeButton" ToolTip.Tip="Inline Code"
+                Tag="{x:Static editing:MarkdownFormat.InlineCode}">
+          <PathIcon Data="{StaticResource Icon.InlineCode}" />
+        </Button>
+        <Button x:Name="FormatLinkButton" ToolTip.Tip="Link (Ctrl+K)" Tag="{x:Static editing:MarkdownFormat.Link}">
+          <PathIcon Data="{StaticResource Icon.Link}" />
+        </Button>
+        <Button x:Name="FormatImageButton" ToolTip.Tip="Image" Tag="{x:Static editing:MarkdownFormat.Image}">
+          <PathIcon Data="{StaticResource Icon.Image}" />
+        </Button>
+        <Border Classes="separator" />
+        <Button x:Name="FormatClearFormattingButton" ToolTip.Tip="Clear Formatting"
+                Tag="{x:Static editing:MarkdownFormat.ClearFormatting}">
+          <PathIcon Data="{StaticResource Icon.Clear}" />
+        </Button>
       </StackPanel>
     </Border>
 

@@ -112,6 +112,8 @@ If MDownPad crashes, it offers to save unsaved documents and writes a `crash-*.l
 | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Edit / Split / Preview mode |
 | `Ctrl+F` | Find |
 | `Ctrl+H` | Find and replace |
+| `Ctrl+B` / `Ctrl+I` | Bold / italic (editor) |
+| `Ctrl+K` | Link (editor) |
 | `Enter` / `Shift+Enter` (in the find box) | Find next / previous |
 | `Esc` | Close the find bar |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo (editor) |
@@ -124,6 +126,23 @@ If MDownPad crashes, it offers to save unsaved documents and writes a `crash-*.l
 
 Edit → Copy Rendered Text copies the whole rendered document as plain text. Text in the preview can be selected
 and copied within a single block (paragraph, heading, list item, table cell, code block).
+
+## Formatting toolbar
+
+In Edit and Split mode a toolbar above the editor writes the Markdown syntax for you; it is hidden in Preview. Each
+button acts on the selection (or the caret line) and is undone with one `Ctrl+Z`.
+
+- **New, Save, Undo, Redo** — the same as the menu commands.
+- **Bold, italic, strikethrough, inline code** — wrap the selection, or unwrap it when it is already formatted;
+  with nothing selected they insert a placeholder (for example `**bold text**`) ready to be typed over.
+- **Quote, bulleted list, numbered list, H1–H6** — add or remove the prefix on every selected line (pressing the
+  same heading level again removes it).
+- **Horizontal rule, table, code block** — insert the block on its own lines, separated by one blank line; a code
+  block wraps the selected lines when there is a selection.
+- **Link, image** — `[text](url)` and `![text](url)` with `url` selected; without a selection the text placeholder
+  is selected.
+- **Clear formatting** — removes emphasis, strikethrough, inline code and heading, quote and list prefixes; links
+  and images are kept.
 
 ## Associating `.md` files with MDownPad
 
@@ -318,6 +337,7 @@ MDownPad's executable bundles the .NET runtime and these packages:
 | [MicroCom.Runtime](https://github.com/kekekeks/MicroCom) | MIT |
 | ANGLE (Avalonia.Angle.Windows.Natives, Windows only) | BSD-3-Clause |
 | [Inter](https://github.com/rsms/inter) font (Avalonia.Fonts.Inter; package MIT) | SIL Open Font License 1.1 |
+| [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (toolbar icons, `src/MDownPad.App/Assets/ToolbarIcons.axaml`) | MIT |
 
 The full texts of the Mermaid and KaTeX licences are in `src/MDownPad.Core/Export/Vendor/LICENSES.txt`; that file
 contains the MIT texts only. The GUST Font License text is at <http://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt>.
