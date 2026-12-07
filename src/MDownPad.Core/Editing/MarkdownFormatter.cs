@@ -24,6 +24,13 @@ public static class MarkdownFormatter
             MarkdownFormat.InlineCode => InlineFormatting.ToggleWrap(text, selectionStart, selectionLength, "`", "code"),
             MarkdownFormat.Link => InlineFormatting.InsertLink(text, selectionStart, selectionLength, image: false),
             MarkdownFormat.Image => InlineFormatting.InsertLink(text, selectionStart, selectionLength, image: true),
+            MarkdownFormat.Quote => LineFormatting.TogglePrefix(text, selectionStart, selectionLength, LinePrefix.Quote),
+            MarkdownFormat.BulletedList =>
+                LineFormatting.TogglePrefix(text, selectionStart, selectionLength, LinePrefix.Bulleted),
+            MarkdownFormat.NumberedList =>
+                LineFormatting.TogglePrefix(text, selectionStart, selectionLength, LinePrefix.Numbered),
+            >= MarkdownFormat.Heading1 and <= MarkdownFormat.Heading6 =>
+                LineFormatting.ToggleHeading(text, selectionStart, selectionLength, format - MarkdownFormat.Heading1 + 1),
             _ => throw new NotSupportedException($"{format} is not supported yet."),
         };
     }
