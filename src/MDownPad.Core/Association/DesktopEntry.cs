@@ -150,12 +150,14 @@ public sealed record LinuxDesktopPaths(
     public static LinuxDesktopPaths FromEnvironment(Func<string, string?> getEnv, string homeDir)
     {
         static string? Absolute(string? value) => value is not null && value.StartsWith('/') ? value : null;
+        // Linux paths: joined with '/' whatever the host, as ToolLocator does (Path.Combine would use '\' on Windows).
+        string UnderHome(string relative) => homeDir.TrimEnd('/') + "/" + relative;
 
         var desktops = (getEnv("XDG_CURRENT_DESKTOP") ?? string.Empty)
             .Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return new LinuxDesktopPaths(
-            Absolute(getEnv("XDG_DATA_HOME")) ?? Path.Combine(homeDir, ".local", "share"),
-            Absolute(getEnv("XDG_CONFIG_HOME")) ?? Path.Combine(homeDir, ".config"),
+            Absolute(getEnv("XDG_DATA_HOME")) ?? UnderHome(".local/share"),
+            Absolute(getEnv("XDG_CONFIG_HOME")) ?? UnderHome(".config"),
             desktops,
             getEnv("PATH"));
     }
