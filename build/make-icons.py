@@ -3,7 +3,8 @@
 
 Writes src/MDownPad.App/Assets/mdownpad.png (256x256, Linux window icon),
 src/MDownPad.App/Assets/mdownpad.ico (16, 24, 32, 48, 64 px as 32-bit DIB entries, 256 px as a PNG entry) and the
-Microsoft Store package logos in build/store/Assets/.
+Microsoft Store package logos in build/store/Assets/, and the Store listing art (box art, poster art, app tile
+icon; uploaded in Partner Center) in build/store/listing/.
 The design is a blue rounded square with a white "M" and a down arrow. Output is deterministic.
 
 Usage: python3 build/make-icons.py
@@ -15,6 +16,7 @@ from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "src" / "MDownPad.App" / "Assets"
 STORE_ASSETS = Path(__file__).resolve().parent / "store" / "Assets"
+LISTING_ART = Path(__file__).resolve().parent / "store" / "listing"
 BACKGROUND = (0x2F, 0x6F, 0xB3)
 FOREGROUND = (0xFF, 0xFF, 0xFF)
 SUPERSAMPLE = 4
@@ -75,6 +77,50 @@ def render(size: int) -> list[list[tuple[int, int, int, int]]]:
             color = tuple(round(b + (f - b) * t) for b, f in zip(BACKGROUND, FOREGROUND))
             row.append((*color, round(255 * covered / samples)))
         rows.append(row)
+    return rows
+
+
+def crossings(points: list[tuple[float, float]], y: float) -> list[float]:
+    """The sorted x positions where the horizontal line at y crosses the polygon's edges (even-odd pairs)."""
+    xs = []
+    j = len(points) - 1
+    for i, (xi, yi) in enumerate(points):
+        xj, yj = points[j]
+        if (yi > y) != (yj > y):
+            xs.append((xj - xi) * (y - yi) / (yj - yi) + xi)
+        j = i
+    return sorted(xs)
+
+
+def render_art(width: int, height: int, glyph_width: float, centre_y: float = 0.5) -> list[list[tuple[int, int, int, int]]]:
+    """
+    Opaque Store listing art: the "M" and arrow on a full-bleed background. The glyph is glyph_width of the
+    canvas width, centred horizontally and at centre_y of the height. Scanline coverage (exact horizontally,
+    SUPERSAMPLE lines vertically), so large sizes render quickly.
+    """
+    glyph = LETTER_M + ARROW
+    left, right = min(x for x, _ in glyph), max(x for x, _ in glyph)
+    top, bottom = min(y for _, y in glyph), max(y for _, y in glyph)
+    scale = glyph_width * width / (right - left)  # canvas pixels per glyph unit
+    origin_x = width / 2 - (left + right) / 2 * scale
+    origin_y = centre_y * height - (top + bottom) / 2 * scale
+
+    rows = []
+    for py in range(height):
+        cover = [0.0] * width
+        for sy in range(SUPERSAMPLE):
+            v = (py + (sy + 0.5) / SUPERSAMPLE - origin_y) / scale
+            for shape in (LETTER_M, ARROW):
+                xs = crossings(shape, v)
+                for a, b in zip(xs[0::2], xs[1::2]):
+                    x0, x1 = origin_x + a * scale, origin_x + b * scale
+                    for px in range(max(0, int(x0)), min(width, int(x1) + 1)):
+                        overlap = min(x1, px + 1) - max(x0, px)
+                        if overlap > 0:
+                            cover[px] += overlap / SUPERSAMPLE
+        rows.append([
+            (*(round(b + (f - b) * min(t, 1.0)) for b, f in zip(BACKGROUND, FOREGROUND)), 255) for t in cover
+        ])
     return rows
 
 
@@ -151,6 +197,17 @@ def main() -> None:
     for name, rows in store.items():
         (STORE_ASSETS / name).write_bytes(png_bytes(rows))
     print(f"wrote {len(store)} Store logos to {STORE_ASSETS}")
+
+    # Store listing art, uploaded in Partner Center (Store listing > Store logos), not part of the package.
+    LISTING_ART.mkdir(parents=True, exist_ok=True)
+    listing = {
+        "BoxArt-2160x2160.png": render_art(2160, 2160, 0.56),
+        "PosterArt-1440x2160.png": render_art(1440, 2160, 0.62, centre_y=0.45),
+        "AppTileIcon-300x300.png": render_art(300, 300, 0.62),
+    }
+    for name, rows in listing.items():
+        (LISTING_ART / name).write_bytes(png_bytes(rows))
+    print(f"wrote {len(listing)} Store listing images to {LISTING_ART}")
 
 
 if __name__ == "__main__":
