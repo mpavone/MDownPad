@@ -203,10 +203,10 @@
     <Border x:Name="FormatToolbar" DockPanel.Dock="Top" Padding="8,2" BorderThickness="0,0,0,1"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" IsVisible="{Binding IsEditorShown}">
       <StackPanel Classes="format-bar" Orientation="Horizontal" Spacing="1">
-        <Button x:Name="FormatNewButton" ToolTip.Tip="New Tab (Ctrl+N)" Command="{Binding NewTabCommand}">
+        <Button x:Name="FormatNewButton" ToolTip.Tip="New Tab (Ctrl+N)">
           <PathIcon Data="{StaticResource Icon.New}" />
         </Button>
-        <Button x:Name="FormatSaveButton" ToolTip.Tip="Save (Ctrl+S)" Command="{Binding SaveCommand}">
+        <Button x:Name="FormatSaveButton" ToolTip.Tip="Save (Ctrl+S)">
           <PathIcon Data="{StaticResource Icon.Save}" />
         </Button>
         <Border Classes="separator" />

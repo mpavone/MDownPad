@@ -35,6 +35,31 @@ public class InlineFormattingTests
         Assert.Equal((expected, expectedStart, expectedLength), Run(format, text, start, length));
     }
 
+    [Theory]
+    [InlineData(MarkdownFormat.Bold, "- one\n- two", 0, 11, "- **one**\n- **two**", 2, 17)]
+    [InlineData(MarkdownFormat.Bold, "# Title", 0, 7, "# **Title**", 4, 5)]
+    [InlineData(MarkdownFormat.Bold, "para one\n\npara two", 0, 18, "**para one**\n\n**para two**", 0, 26)]
+    [InlineData(MarkdownFormat.Italic, "> a\n> b", 0, 7, "> *a*\n> *b*", 2, 9)]
+    [InlineData(MarkdownFormat.Bold, "- **one**\n- **two**", 0, 19, "- one\n- two", 2, 9)]
+    [InlineData(MarkdownFormat.Bold, "**a**\nb", 0, 7, "**a**\n**b**", 0, 11)]
+    [InlineData(MarkdownFormat.Strikethrough, "a\r\nb", 0, 4, "~~a~~\r\n~~b~~", 0, 12)]
+    public void Inline_OverSeveralLinesOrPrefixes_WrapsEachLinesText(MarkdownFormat format, string text, int start,
+        int length, string expected, int expectedStart, int expectedLength)
+    {
+        Assert.Equal((expected, expectedStart, expectedLength), Run(format, text, start, length));
+    }
+
+    [Theory]
+    [InlineData(MarkdownFormat.Bold, "**Note:** see the **docs**", "**Note: see the docs**", 2, 18)]
+    [InlineData(MarkdownFormat.Italic, "*a* and *b*", "*a and b*", 1, 7)]
+    [InlineData(MarkdownFormat.Strikethrough, "~~a~~ and ~~b~~", "~~a and b~~", 2, 7)]
+    [InlineData(MarkdownFormat.InlineCode, "`a` and `b`", "`a and b`", 1, 7)]
+    public void Inline_SelectionWithSeparatelyFormattedParts_FormatsTheWhole(MarkdownFormat format, string text,
+        string expected, int expectedStart, int expectedLength)
+    {
+        Assert.Equal((expected, expectedStart, expectedLength), Run(format, text, 0, text.Length));
+    }
+
     [Fact]
     public void Bold_SelectionWithSurroundingSpaces_WrapsOnlyTheText()
     {

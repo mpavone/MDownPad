@@ -28,6 +28,48 @@ public class ClearFormattingTests
         Assert.Equal(("a b\n**c**", 0, 3), InlineFormattingTests.Run(MarkdownFormat.ClearFormatting, "**a** b\n**c**", 0, 0));
     }
 
+    [Theory]
+    [InlineData("[src](https://h.com/o/r/blob/main/pkg/__init__.py)")]
+    [InlineData("![img](https://e.com/_assets_/a.png)")]
+    [InlineData("[q](https://e.com/search?q=*foo*)")]
+    [InlineData("<http://x.com/*a*>")]
+    public void Clear_KeepsLinkDestinationsAndAutolinks(string text)
+    {
+        Assert.Equal(text, ClearAll(text).Text);
+    }
+
+    [Fact]
+    public void Clear_BoldAroundLink_KeepsItsUrl()
+    {
+        Assert.Equal("see [a](https://e.com/_x_)", ClearAll("**see [a](https://e.com/_x_)**").Text);
+    }
+
+    [Theory]
+    [InlineData("call `__init__` here", "call __init__ here")]
+    [InlineData("def `f(*args, **kwargs)`", "def f(*args, **kwargs)")]
+    [InlineData("$a*b*c$ **x**", "$a*b*c$ x")]
+    public void Clear_KeepsCodeSpanAndMathContents(string text, string expected)
+    {
+        Assert.Equal(expected, ClearAll(text).Text);
+    }
+
+    [Fact]
+    public void Clear_SkipsFencedCodeLines()
+    {
+        const string code = "```bash\n# install deps\n- name: x\nx = a*b*c;\n```\n";
+        const string tilde = "~~~\n**kept**\n~~~\n";
+
+        Assert.Equal(code + tilde + "T", ClearAll(code + tilde + "# T").Text);
+    }
+
+    [Fact]
+    public void Clear_InsideAFenceOpenedBeforeTheSelection_ChangesNothing()
+    {
+        const string text = "```\n# a\n**b**\n```";
+
+        Assert.Equal(text, InlineFormattingTests.Run(MarkdownFormat.ClearFormatting, text, 4, 9).Text);
+    }
+
     [Fact]
     public void Clear_LeavesArithmeticAndIdentifiersAlone()
     {
