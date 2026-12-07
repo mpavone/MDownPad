@@ -193,6 +193,22 @@ public sealed class SettingsWiringTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void ShowLineNumbersChange_AppliesToAllOpenEditorsAtOnce()
+    {
+        var (window, vm) = ShowWindow();
+        var first = ShowDocument(window, vm, "a.md", "a");
+        var second = ShowDocument(window, vm, "b.md", "b");
+        Assert.True(first.Editor.ShowLineNumbers && second.Editor.ShowLineNumbers);
+
+        vm.ShowLineNumbers = false;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(first.Editor.ShowLineNumbers);
+        Assert.False(second.Editor.ShowLineNumbers);
+        Assert.False(Reload().ShowLineNumbers);
+    }
+
+    [AvaloniaFact]
     public void LoadRemoteImagesChange_IsPersisted()
     {
         var (window, vm) = ShowWindow();

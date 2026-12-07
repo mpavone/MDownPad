@@ -121,6 +121,8 @@
                     IsChecked="{Binding ScrollSync, Mode=TwoWay, Converter={x:Static views:EqualityConverter.Instance}, ConverterParameter={x:Static settings:ScrollSyncMode.Both}}" />
         </MenuItem>
         <MenuItem x:Name="WordWrapItem" Header="_Word Wrap" ToggleType="CheckBox" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
+        <MenuItem x:Name="LineNumbersItem" Header="Line _Numbers" ToggleType="CheckBox"
+                  IsChecked="{Binding ShowLineNumbers, Mode=TwoWay}" />
         <MenuItem x:Name="OpenInBrowserItem" Header="Open Preview in _Browser" InputGesture="Ctrl+Shift+B"
                   IsEnabled="{Binding ActiveTab, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <MenuItem x:Name="LoadRemoteImagesItem" Header="_Load Remote Images Automatically" ToggleType="CheckBox"

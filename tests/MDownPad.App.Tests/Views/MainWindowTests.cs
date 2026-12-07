@@ -718,6 +718,15 @@ public sealed class MainWindowTests : IDisposable
         Assert.False(_settings.WordWrap);
         Assert.False(editor.WordWrap);
 
+        var lineNumbers = window.FindControl<MenuItem>("LineNumbersItem")!;
+        Assert.True(lineNumbers.IsChecked);
+        Check(lineNumbers, isChecked: false);
+        Assert.False(_settings.ShowLineNumbers);
+        Assert.False(editor.ShowLineNumbers);
+        Check(lineNumbers);
+        Assert.True(_settings.ShowLineNumbers);
+        Assert.True(editor.ShowLineNumbers);
+
         Check(window.FindControl<MenuItem>("ThemeDarkItem")!);
         Assert.Equal(ThemePreference.Dark, _settings.Theme);
         Assert.Equal("Dark", Application.Current!.RequestedThemeVariant!.Key.ToString());

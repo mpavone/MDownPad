@@ -81,7 +81,8 @@ mdownpad --help                       # explain the parameters (also -h, -?, /?)
 
 ## Portable mode and settings
 
-Settings (theme, zoom, scroll sync, word wrap, remote-image loading, recent files, window size and layout) are stored in JSON:
+Settings (theme, zoom, scroll sync, word wrap, line numbers (View → Line Numbers), remote-image loading, recent files,
+window size and layout) are stored in JSON:
 
 | Mode | Location |
 | --- | --- |
