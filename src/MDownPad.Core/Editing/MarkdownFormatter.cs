@@ -31,7 +31,11 @@ public static class MarkdownFormatter
                 LineFormatting.TogglePrefix(text, selectionStart, selectionLength, LinePrefix.Numbered),
             >= MarkdownFormat.Heading1 and <= MarkdownFormat.Heading6 =>
                 LineFormatting.ToggleHeading(text, selectionStart, selectionLength, format - MarkdownFormat.Heading1 + 1),
-            _ => throw new NotSupportedException($"{format} is not supported yet."),
+            MarkdownFormat.HorizontalRule => BlockFormatting.InsertRule(text, selectionStart, selectionLength, newLine),
+            MarkdownFormat.CodeBlock => BlockFormatting.ToggleCodeBlock(text, selectionStart, selectionLength, newLine),
+            MarkdownFormat.Table => BlockFormatting.InsertTable(text, selectionStart, selectionLength, newLine),
+            MarkdownFormat.ClearFormatting => ClearFormatting.Clear(text, selectionStart, selectionLength),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
     }
 }
