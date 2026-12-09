@@ -137,11 +137,15 @@ public class PlatformLauncherTests
     [Fact]
     public void OpenFile_Linux_PassesPathAsSingleArgument()
     {
-        Assert.True(Launcher(HostOs.Linux).OpenFile("/tmp/my preview/a.html"));
+        // A real path of the host, as the app passes (the preview cache file); a Unix literal is not fully
+        // qualified when the tests run on Windows.
+        var path = Path.Combine(Path.GetTempPath(), "my preview", "a.html");
+
+        Assert.True(Launcher(HostOs.Linux).OpenFile(path));
 
         var info = Assert.Single(_started);
         Assert.False(info.UseShellExecute);
-        Assert.Equal(["/tmp/my preview/a.html"], info.ArgumentList);
+        Assert.Equal([path], info.ArgumentList);
     }
 
     [Fact]

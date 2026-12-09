@@ -53,6 +53,7 @@ public partial class MainWindow : Window
 
         InitializeTabStrip();
         InitializeMenu();
+        InitializeFormatting();
         InitializePlacementTracking();
 
         Activated += (_, _) =>

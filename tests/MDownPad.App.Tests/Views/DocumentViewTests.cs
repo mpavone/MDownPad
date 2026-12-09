@@ -96,6 +96,18 @@ public sealed class DocumentViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void Configure_LineNumbersFollowTheSetting()
+    {
+        var editor = new TextEditor();
+
+        EditorSetup.Configure(editor, new AppSettings { ShowLineNumbers = false });
+        Assert.False(editor.ShowLineNumbers);
+
+        EditorSetup.Configure(editor, new AppSettings { ShowLineNumbers = true });
+        Assert.True(editor.ShowLineNumbers);
+    }
+
+    [AvaloniaFact]
     public void MarkdownHighlighting_ColorsTheMainConstructs()
     {
         var editor = new TextEditor();

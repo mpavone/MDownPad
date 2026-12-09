@@ -79,13 +79,13 @@ public sealed class StorePackageTests
     }
 
     [Fact]
-    public void Identity_HasThePlaceholderValues()
+    public void Identity_HasThePartnerCenterValues()
     {
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(StoreDir, "identity.json")));
         var root = json.RootElement;
 
-        Assert.Equal("MDownPad.Dev", root.GetProperty("IdentityName").GetString());
-        Assert.Equal("CN=MDownPad-Dev", root.GetProperty("Publisher").GetString());
-        Assert.Equal("MDownPad (development)", root.GetProperty("PublisherDisplayName").GetString());
+        Assert.Equal("MartinoPavone.MDownPad", root.GetProperty("IdentityName").GetString());
+        Assert.Equal("CN=B8B676CE-3B29-45B7-A081-541E39772392", root.GetProperty("Publisher").GetString());
+        Assert.Equal("Martino Pavone", root.GetProperty("PublisherDisplayName").GetString());
     }
 }

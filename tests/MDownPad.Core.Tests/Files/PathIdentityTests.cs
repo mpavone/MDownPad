@@ -63,7 +63,9 @@ public sealed class PathIdentityTests : IDisposable
     public void PathIdentity_NonexistentPath_ReturnsFullPath()
     {
         var path = Path.Combine(_dir, "missing.md");
-        Assert.Equal(Path.GetFullPath(path), PathIdentity.Key(path));
+        var full = Path.GetFullPath(path);
+        // Key is upper-invariant on Windows (see PathIdentity_CaseInsensitiveOnWindows).
+        Assert.Equal(OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full, PathIdentity.Key(path));
     }
 
     [Fact]

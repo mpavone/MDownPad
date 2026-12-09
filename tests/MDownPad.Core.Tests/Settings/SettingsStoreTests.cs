@@ -28,7 +28,27 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(1.0, s.Zoom);
         Assert.Equal(ScrollSyncMode.EditorToPreview, s.ScrollSync);
         Assert.True(s.WordWrap);
+        Assert.True(s.ShowLineNumbers);
         Assert.Null(s.Window);
+    }
+
+    [Fact]
+    public void Load_OldFileWithoutShowLineNumbers_ShowsThem()
+    {
+        var path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "WordWrap": false }""");
+
+        Assert.True(new SettingsStore(path).Load().ShowLineNumbers);
+    }
+
+    [Fact]
+    public void ShowLineNumbersOff_RoundTrips()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "s.json"));
+
+        store.Save(new AppSettings { ShowLineNumbers = false });
+
+        Assert.False(store.Load().ShowLineNumbers);
     }
 
     [Fact]

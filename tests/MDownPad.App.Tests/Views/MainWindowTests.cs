@@ -17,6 +17,7 @@ using MDownPad.App.ViewModels;
 using MDownPad.App.Views;
 using MDownPad.Core.Files;
 using MDownPad.Core.Settings;
+using MDownPad.Core.Text;
 
 namespace MDownPad.App.Tests.Views;
 
@@ -174,6 +175,140 @@ public sealed class MainWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.True(window.FindControl<RadioButton>("PreviewModeButton")!.IsChecked);
         Assert.False(split.IsChecked);
+    }
+
+    // ---- Formatting toolbar ----
+
+    [AvaloniaFact]
+    public void FormatToolbar_VisibleOnlyWhenEditorShown()
+    {
+        var (window, vm) = ShowWindow();
+        var toolbar = window.FindControl<Border>("FormatToolbar")!;
+        Assert.False(toolbar.IsVisible);
+
+        vm.NewTab();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(toolbar.IsVisible);
+
+        vm.ActiveTab!.ViewMode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(toolbar.IsVisible);
+
+        vm.ActiveTab.ViewMode = ViewMode.Split;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(toolbar.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void FormatBoldButton_WrapsSelection_OneUndoStep()
+    {
+        var (window, editor) = ShowEditor("a b c");
+        editor.Select(2, 1);
+
+        Click(window, "FormatBoldButton");
+
+        Assert.Equal("a **b** c", editor.Text);
+        Assert.Equal((4, 1), (editor.SelectionStart, editor.SelectionLength));
+        Assert.True(editor.IsKeyboardFocusWithin);
+        editor.Undo();
+        Assert.Equal("a b c", editor.Text);
+    }
+
+    [AvaloniaFact]
+    public void FormatClear_OnPlainText_LeavesTheDocumentUnmodified()
+    {
+        var (window, editor) = ShowEditor("plain text");
+        Assert.False(editor.Document.UndoStack.CanUndo);
+        editor.CaretOffset = 0;
+
+        Click(window, "FormatClearFormattingButton");
+
+        Assert.Equal("plain text", editor.Text);
+        Assert.False(editor.Document.UndoStack.CanUndo);
+    }
+
+    [AvaloniaFact]
+    public void FormatTable_InNewDocument_UsesTheTabsLineEnding()
+    {
+        var (window, editor) = ShowEditor("Notes");
+        var newLine = _workspace.Windows[0].ActiveTab!.LineEnding == LineEndingStyle.CrLf ? "\r\n" : "\n";
+        editor.CaretOffset = 5;
+
+        Click(window, "FormatTableButton");
+
+        Assert.StartsWith("Notes" + newLine + newLine + "| Column 1", editor.Text, StringComparison.Ordinal);
+        if (newLine == "\r\n")
+        {
+            Assert.DoesNotContain("\n", editor.Text.Replace("\r\n", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        }
+    }
+
+    [AvaloniaFact]
+    public void FormatNewButton_AddsTabAndFocusesItsEditor()
+    {
+        var (window, _) = ShowEditor("x");
+        var vm = _workspace.Windows[0];
+
+        Click(window, "FormatNewButton");
+
+        Assert.Equal(2, vm.Tabs.Count);
+        Assert.True(window.ViewFor(vm.ActiveTab!)!.Editor.IsKeyboardFocusWithin);
+    }
+
+    [AvaloniaFact]
+    public void FormatHeading2Button_SetsHeading()
+    {
+        var (window, editor) = ShowEditor("Title");
+        editor.CaretOffset = 0;
+
+        Click(window, "FormatHeading2Button");
+
+        Assert.Equal("## Title", editor.Text);
+    }
+
+    [AvaloniaFact]
+    public void CtrlB_CtrlI_CtrlK_FormatTheSelection()
+    {
+        var (window, editor) = ShowEditor("x");
+        foreach (var (key, expected) in new[] { (Key.B, "**x**"), (Key.I, "*x*"), (Key.K, "[x](url)") })
+        {
+            editor.Text = "x";
+            editor.SelectAll();
+
+            Press(window, key);
+
+            Assert.Equal(expected, editor.Text);
+        }
+    }
+
+    [AvaloniaFact]
+    public void CtrlB_InPreview_DoesNothing()
+    {
+        var (window, editor) = ShowEditor("x");
+        editor.SelectAll();
+        _workspace.Windows[0].ActiveTab!.ViewMode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+
+        Press(window, Key.B);
+
+        Assert.Equal("x", editor.Text);
+    }
+
+    private (MainWindow Window, AvaloniaEdit.TextEditor Editor) ShowEditor(string text)
+    {
+        var (window, vm) = ShowWindow();
+        vm.NewTab();
+        Dispatcher.UIThread.RunJobs();
+        var editor = window.ViewFor(vm.ActiveTab!)!.Editor;
+        editor.Text = text;
+        Dispatcher.UIThread.RunJobs();
+        return (window, editor);
+    }
+
+    private static void Click(Window window, string buttonName)
+    {
+        window.FindControl<Button>(buttonName)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]
@@ -625,6 +760,15 @@ public sealed class MainWindowTests : IDisposable
         Check(window.FindControl<MenuItem>("WordWrapItem")!, isChecked: false);
         Assert.False(_settings.WordWrap);
         Assert.False(editor.WordWrap);
+
+        var lineNumbers = window.FindControl<MenuItem>("LineNumbersItem")!;
+        Assert.True(lineNumbers.IsChecked);
+        Check(lineNumbers, isChecked: false);
+        Assert.False(_settings.ShowLineNumbers);
+        Assert.False(editor.ShowLineNumbers);
+        Check(lineNumbers);
+        Assert.True(_settings.ShowLineNumbers);
+        Assert.True(editor.ShowLineNumbers);
 
         Check(window.FindControl<MenuItem>("ThemeDarkItem")!);
         Assert.Equal(ThemePreference.Dark, _settings.Theme);

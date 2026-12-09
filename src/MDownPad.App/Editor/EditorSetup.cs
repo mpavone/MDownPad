@@ -28,7 +28,7 @@ public static class EditorSetup
     public static void Configure(TextEditor editor, AppSettings settings)
     {
         editor.SyntaxHighlighting = s_markdown.Value;
-        editor.ShowLineNumbers = true;
+        editor.ShowLineNumbers = settings.ShowLineNumbers;
         editor.Options.HighlightCurrentLine = true;
         editor.WordWrap = settings.WordWrap;
         editor.FontFamily = new FontFamily(s_font.Value);
