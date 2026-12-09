@@ -16,7 +16,7 @@ no installer and nothing else to install: download it, run it, open a `.md` file
   preview (off, editor → preview, or both directions), remembered window size and layout.
 - **Single instance** — opening another file while MDownPad is running adds a tab to the running window.
 
-> **Formerly MDpad.** Up to version 0.2.0 this app was called MDpad (command `mdpad`). On its first start MDownPad
+> **Formerly MDpad.** This app used to be called MDpad (command `mdpad`). On its first start MDownPad
 > copies MDpad's settings (or a portable `mdpad.settings.json`), so nothing is lost. If you had turned on
 > *Open .md Files with MDpad*, turn it off in MDpad before switching, then turn it on in MDownPad.
 
