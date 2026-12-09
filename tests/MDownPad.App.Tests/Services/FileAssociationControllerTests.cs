@@ -116,17 +116,19 @@ public sealed class FileAssociationControllerTests
     [Fact]
     public async Task Toggle_WhileBusy_SecondCallIgnored()
     {
-        var entered = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new ManualResetEventSlim();
         _association.OnEnable = () =>
         {
-            entered.Set();
+            entered.TrySetResult();
             release.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         };
         var controller = Create();
 
         var first = controller.ToggleAsync(() => 0);
-        Assert.True(entered.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        // Awaited, not blocked on: the toggle's first Task.Run sits in this pool thread's local queue, and while the
+        // full suite keeps the other threads busy nothing steals it, so a blocking wait here timed out.
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await controller.ToggleAsync(() => 0);
         release.Set();
         await first;
