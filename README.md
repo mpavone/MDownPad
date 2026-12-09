@@ -39,9 +39,9 @@ Double-click the `.exe`. The executable is not signed, so the first time Windows
 ### Linux
 
 ```sh
-tar -xzf mdownpad-0.2.0-linux-x64.tar.gz
-chmod +x mdownpad-0.2.0-linux-x64     # only needed if the executable bit was lost
-./mdownpad-0.2.0-linux-x64 README.md
+tar -xzf mdownpad-0.3.0-linux-x64.tar.gz
+chmod +x mdownpad-0.3.0-linux-x64     # only needed if the executable bit was lost
+./mdownpad-0.3.0-linux-x64 README.md
 ```
 
 MDownPad needs an X11 desktop (or Wayland with XWayland) and fontconfig, which every desktop distribution ships.
@@ -269,7 +269,7 @@ dotnet run --project src/MDownPad.App -- tests/samples/all-elements.md
 Release executables for all four platforms:
 
 ```sh
-bash build/publish.sh 0.2.0         # or: pwsh build/publish.ps1 -Version 0.2.0
+bash build/publish.sh 0.3.0         # or: pwsh build/publish.ps1 -Version 0.3.0
 ```
 
 This publishes self-contained, trimmed single-file executables to `artifacts/<rid>/mdownpad-<version>-<rid>[.exe]`

@@ -1,7 +1,7 @@
 # Builds the MDownPad Microsoft Store edition (-p:StoreBuild=true) for win-x64 and win-arm64, lays out one MSIX package
 # per architecture, packs them with makeappx and bundles them into the file to upload to Partner Center.
 #
-# Usage: pwsh build/publish-store.ps1 [-Version 0.2.0] [-TestSign] [-SkipPack]
+# Usage: pwsh build/publish-store.ps1 [-Version 0.3.0] [-TestSign] [-SkipPack]
 #   -TestSign  also writes a copy of the bundle signed with a self-signed certificate (subject = publisher), so it
 #              can be installed on this PC; the certificate is exported as artifacts/store/MDownPad-test.cer.
 #   -SkipPack  stops after the layouts (works on any OS with PowerShell 7).

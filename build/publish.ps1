@@ -1,10 +1,10 @@
 # Publishes MDownPad as a self-contained, trimmed single-file executable for every v1 runtime identifier.
 #
-# Usage: pwsh build/publish.ps1 [-Version 0.2.0]
+# Usage: pwsh build/publish.ps1 [-Version 0.3.0]
 # Output: artifacts/<rid>/mdownpad-<version>-<rid>[.exe]; Linux builds also artifacts/mdownpad-<version>-<rid>.tar.gz.
 # Fails if a publish fails (trim warnings are errors) or if an executable is larger than 60 MB.
 param(
-    [string]$Version = "0.2.0"
+    [string]$Version = "0.3.0"
 )
 
 $ErrorActionPreference = "Stop"
