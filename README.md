@@ -81,8 +81,8 @@ mdownpad --help                       # explain the parameters (also -h, -?, /?)
 
 ## Portable mode and settings
 
-Settings (theme, zoom, scroll sync, word wrap, line numbers (View → Line Numbers), remote-image loading, recent files,
-window size and layout) are stored in JSON:
+Settings (theme, zoom, scroll sync, word wrap, line numbers (View → Line Numbers), formatting toolbar
+(View → Formatting Toolbar), remote-image loading, recent files, window size and layout) are stored in JSON:
 
 | Mode | Location |
 | --- | --- |
@@ -130,8 +130,9 @@ and copied within a single block (paragraph, heading, list item, table cell, cod
 
 ## Formatting toolbar
 
-In Edit and Split mode a toolbar above the editor writes the Markdown syntax for you; it is hidden in Preview. Each
-button acts on the selection (or the caret line) and is undone with one `Ctrl+Z`.
+In Edit and Split mode a toolbar above the editor writes the Markdown syntax for you; it is hidden in Preview, and
+View → Formatting Toolbar hides it everywhere (the keyboard shortcuts keep working). Each button acts on the selection
+(or the caret line) and is undone with one `Ctrl+Z`.
 
 - **New, Save, Undo, Redo** — the same as the menu commands.
 - **Bold, italic, strikethrough, inline code** — wrap the selection, or unwrap it when it is already formatted;

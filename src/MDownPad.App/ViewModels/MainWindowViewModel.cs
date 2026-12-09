@@ -53,6 +53,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 OnPropertyChanged(nameof(Title));
                 OnPropertyChanged(nameof(StatusText));
                 OnPropertyChanged(nameof(IsEditorShown));
+                OnPropertyChanged(nameof(IsFormatToolbarVisible));
             }
         }
     }
@@ -71,6 +72,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>True when the active tab shows its editor (Edit or Split mode): the editing commands target it.</summary>
     public bool IsEditorShown => ActiveTab is { ViewMode: not ViewMode.Preview };
 
+    /// <summary>The formatting toolbar is visible: the editor is shown and View → Formatting Toolbar is on.</summary>
+    public bool IsFormatToolbarVisible => IsEditorShown && ShowFormatToolbar;
+
     /// <summary>The workspace this window belongs to.</summary>
     internal Workspace Workspace => _workspace;
 
@@ -87,6 +91,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _workspace.Settings.ShowLineNumbers;
         set => ChangeSetting(_workspace.Settings.ShowLineNumbers != value,
             () => _workspace.Settings.ShowLineNumbers = value);
+    }
+
+    public bool ShowFormatToolbar
+    {
+        get => _workspace.Settings.ShowFormatToolbar;
+        set => ChangeSetting(_workspace.Settings.ShowFormatToolbar != value,
+            () => _workspace.Settings.ShowFormatToolbar = value);
     }
 
     public bool LoadRemoteImages
@@ -300,6 +311,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(WordWrap));
         OnPropertyChanged(nameof(ShowLineNumbers));
+        OnPropertyChanged(nameof(ShowFormatToolbar));
+        OnPropertyChanged(nameof(IsFormatToolbarVisible));
         OnPropertyChanged(nameof(LoadRemoteImages));
         OnPropertyChanged(nameof(Theme));
         OnPropertyChanged(nameof(ScrollSync));
@@ -348,6 +361,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (e.PropertyName is nameof(DocumentViewModel.ViewMode) or null or "")
         {
             OnPropertyChanged(nameof(IsEditorShown));
+            OnPropertyChanged(nameof(IsFormatToolbarVisible));
         }
     }
 

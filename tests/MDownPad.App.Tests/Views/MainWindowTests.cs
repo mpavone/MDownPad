@@ -200,6 +200,36 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void FormatToolbarMenuItem_HidesAndShowsTheToolbar_AndIsSaved()
+    {
+        var (window, vm) = ShowWindow();
+        vm.NewTab();
+        Dispatcher.UIThread.RunJobs();
+        var toolbar = window.FindControl<Border>("FormatToolbar")!;
+        var item = window.FindControl<MenuItem>("FormatToolbarItem")!;
+        Assert.True(item.IsChecked);
+        Assert.True(toolbar.IsVisible);
+
+        Check(item, isChecked: false);
+        Assert.False(_settings.ShowFormatToolbar);
+        Assert.False(toolbar.IsVisible);
+
+        // Stays hidden in every mode while turned off.
+        vm.ActiveTab!.ViewMode = ViewMode.Split;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(toolbar.IsVisible);
+
+        Check(item);
+        Assert.True(_settings.ShowFormatToolbar);
+        Assert.True(toolbar.IsVisible);
+
+        // Turned on, it still hides in Preview.
+        vm.ActiveTab.ViewMode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(toolbar.IsVisible);
+    }
+
+    [AvaloniaFact]
     public void FormatBoldButton_WrapsSelection_OneUndoStep()
     {
         var (window, editor) = ShowEditor("a b c");

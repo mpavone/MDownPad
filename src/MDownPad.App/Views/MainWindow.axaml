@@ -123,6 +123,8 @@
         <MenuItem x:Name="WordWrapItem" Header="_Word Wrap" ToggleType="CheckBox" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
         <MenuItem x:Name="LineNumbersItem" Header="Line _Numbers" ToggleType="CheckBox"
                   IsChecked="{Binding ShowLineNumbers, Mode=TwoWay}" />
+        <MenuItem x:Name="FormatToolbarItem" Header="_Formatting Toolbar" ToggleType="CheckBox"
+                  IsChecked="{Binding ShowFormatToolbar, Mode=TwoWay}" />
         <MenuItem x:Name="OpenInBrowserItem" Header="Open Preview in _Browser" InputGesture="Ctrl+Shift+B"
                   IsEnabled="{Binding ActiveTab, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <MenuItem x:Name="LoadRemoteImagesItem" Header="_Load Remote Images Automatically" ToggleType="CheckBox"
@@ -198,10 +200,11 @@
       </StackPanel>
     </Border>
 
-    <!-- Formatting toolbar: only while the editor is shown (Edit and Split). Format buttons carry their
+    <!-- Formatting toolbar: only while the editor is shown (Edit and Split) and View → Formatting Toolbar is on.
+         Format buttons carry their
          MarkdownFormat in Tag and share one click handler (MainWindow.Formatting.cs). -->
     <Border x:Name="FormatToolbar" DockPanel.Dock="Top" Padding="8,2" BorderThickness="0,0,0,1"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" IsVisible="{Binding IsEditorShown}">
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" IsVisible="{Binding IsFormatToolbarVisible}">
       <StackPanel Classes="format-bar" Orientation="Horizontal" Spacing="1">
         <Button x:Name="FormatNewButton" ToolTip.Tip="New Tab (Ctrl+N)">
           <PathIcon Data="{StaticResource Icon.New}" />

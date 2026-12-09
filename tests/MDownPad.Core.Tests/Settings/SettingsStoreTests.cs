@@ -29,6 +29,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(ScrollSyncMode.EditorToPreview, s.ScrollSync);
         Assert.True(s.WordWrap);
         Assert.True(s.ShowLineNumbers);
+        Assert.True(s.ShowFormatToolbar);
         Assert.Null(s.Window);
     }
 
@@ -39,6 +40,25 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(path, """{ "WordWrap": false }""");
 
         Assert.True(new SettingsStore(path).Load().ShowLineNumbers);
+    }
+
+    [Fact]
+    public void Load_OldFileWithoutShowFormatToolbar_ShowsIt()
+    {
+        var path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "WordWrap": false }""");
+
+        Assert.True(new SettingsStore(path).Load().ShowFormatToolbar);
+    }
+
+    [Fact]
+    public void ShowFormatToolbarOff_RoundTrips()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "s.json"));
+
+        store.Save(new AppSettings { ShowFormatToolbar = false });
+
+        Assert.False(store.Load().ShowFormatToolbar);
     }
 
     [Fact]
